@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Duel Masters / Kaijudo 3D Online</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <!-- 3D Arena Canvas -->
+  <div id="arena-container"></div>
+
+  <!-- Lobby Overlay -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <span class="badge-pill">THREE.JS + WEBSOCKET MULTIPLAYER</span>
+        <h1>KAIJUDO / DUEL MASTERS 3D</h1>
+        <p class="subtitle">Summon creatures, charge mana, break 5 shields, and duel online in 3D.</p>
+      </div>
+
+      <div class="lobby-grid">
+        <div class="lobby-section">
+          <label for="player-name">Duelist Name</label>
+          <input id="player-name" type="text" placeholder="Enter your name" value="Duelist" maxlength="18" />
+
+          <label for="deck-select">Choose Deck</label>
+          <div class="join-row">
+            <select id="deck-select" style="flex:1"></select>
+            <button id="btn-open-deckbuilder" class="btn btn-secondary btn-sm" type="button">🛠 Create Deck</button>
+          </div>
+          <p id="deck-desc" class="deck-desc"></p>
+
+          <div class="btn-stack">
+            <button id="btn-play-bot" class="btn btn-primary">⚔️ Play Solo vs Kaijudo AI</button>
+            <button id="btn-create-room" class="btn btn-secondary">🌐 Create Online Room</button>
+          </div>
+        </div>
+
+        <div class="lobby-section">
+          <label for="room-code-input">Join Online Room by Code</label>
+          <div class="join-row">
+            <input id="room-code-input" type="text" placeholder="e.g. AB12C" maxlength="8" />
+            <button id="btn-join-room" class="btn btn-accent">Join</button>
+          </div>
+
+          <div class="open-rooms-box">
+            <div class="open-rooms-header">
+              <span>Open Online Rooms</span>
+              <button id="btn-refresh-rooms" class="btn-mini">Refresh</button>
+            </div>
+            <div id="open-rooms-list" class="open-rooms-list">
+              <div class="empty-rooms">No open rooms right now. Create one!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="waiting-banner" class="waiting-banner hidden">
+        <div class="spinner"></div>
+        <div>
+          <strong>Room Created: <span id="waiting-room-code"></span></strong>
+          <p>Share this code with a friend to start the online duel!</p>
+        </div>
+        <button id="btn-cancel-room" class="btn-mini">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deck Builder Overlay -->
+  <div id="deckbuilder-overlay" class="overlay hidden">
+    <div class="db-modal">
+      <div class="db-header">
+        <h2>🛠 Deck Builder (2,636 Cards)</h2>
+        <button id="db-close" class="btn btn-ghost btn-sm" type="button">✕ Close</button>
+      </div>
+
+      <div class="db-body">
+        <div class="db-browser">
+          <div class="db-filters">
+            <input id="db-search" type="text" placeholder="Search card name or race..." />
+            <select id="db-civ">
+              <option value="">All Civilizations</option>
+              <option value="fire">🔥 Fire</option>
+              <option value="water">💧 Water</option>
+              <option value="nature">🌿 Nature</option>
+              <option value="light">☀️ Light</option>
+              <option value="darkness">💀 Darkness</option>
+            </select>
+            <select id="db-type">
+              <option value="">All Types</option>
+              <option value="creature">Creature</option>
+              <option value="spell">Spell</option>
+            </select>
+          </div>
+
+          <div id="db-card-grid" class="db-card-grid"></div>
+
+          <div class="db-pagination">
+            <button id="db-prev" class="btn btn-ghost btn-sm" type="button">← Prev</button>
+            <span id="db-page-info">Page 1</span>
+            <button id="db-next" class="btn btn-ghost btn-sm" type="button">Next →</button>
+          </div>
+        </div>
+
+        <div class="db-sidebar">
+          <label for="db-deck-name">Deck Name</label>
+          <input id="db-deck-name" type="text" value="My Custom Deck" maxlength="28" />
+          <div id="db-deck-count" class="db-deck-count">0 / 40 cards</div>
+
+          <div id="db-deck-list" class="db-deck-list"></div>
+
+          <div class="db-actions">
+            <button id="db-autofill" class="btn btn-secondary btn-sm" type="button">🎲 Auto-Fill 40</button>
+            <button id="db-clear" class="btn btn-ghost btn-sm" type="button">Clear</button>
+            <button id="db-save" class="btn btn-primary btn-sm" type="button">💾 Save Deck</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Opponent Bar -->
+    <header class="hud-top">
+      <div class="player-pill opp">
+        <span id="opp-name" class="p-name">Opponent</span>
+        <span id="opp-stats" class="p-stats">🛡️ 5 | 💎 0/0 | 📚 30</span>
+      </div>
+    </header>
+
+    <!-- Center Arena Navigation (between both players) -->
+    <div class="hud-center-nav">
+      <div id="turn-badge" class="turn-badge">TURN 1</div>
+      <div id="room-badge" class="room-badge">ROOM</div>
+      <button id="btn-end-turn" class="btn btn-primary btn-sm">End Turn ⏭</button>
+      <button id="btn-leave-duel" class="btn btn-ghost btn-sm">Leave</button>
+    </div>
+
+    <!-- Pending Prompt Banner (Target / Blocker / Shield Trigger) -->
+    <div id="prompt-banner" class="prompt-banner hidden">
+      <span id="prompt-text">Choose a target...</span>
+      <div id="prompt-actions" class="prompt-actions"></div>
+    </div>
+
+    <!-- Left Card Inspector + Selected Card Actions -->
+    <aside class="hud-left">
+      <div id="card-inspector" class="inspector-card empty">
+        <div class="inspector-placeholder">Hover or click any card on the 3D tabletop to inspect it.</div>
+      </div>
+
+      <div id="selection-actions" class="selection-actions hidden">
+        <div id="selection-title" class="selection-title">Selected Card</div>
+        <div id="selection-buttons" class="selection-buttons"></div>
+      </div>
+    </aside>
+
+    <!-- Right Stack: Expandable Duel Log + Controls Hint -->
+    <aside class="hud-right-stack">
+      <div id="duel-log-panel" class="hud-right">
+        <button id="btn-toggle-log" class="log-header" type="button" aria-expanded="true">
+          <span>Duel Log</span>
+          <span id="log-chevron">▼</span>
+        </button>
+        <div id="duel-log" class="duel-log"></div>
+      </div>
+
+      <div class="controls-hint">
+        <b>Drag &amp; Drop</b> Hand → <b>Mana / Battle</b> • <b>Drag</b> Creature → <b>Shield / Tapped</b> to Attack
+      </div>
+    </aside>
+
+    <!-- Bottom-Right Player Status -->
+    <div class="hud-bottom-right">
+      <div class="player-pill me">
+        <span id="me-name" class="p-name">You</span>
+        <span id="me-stats" class="p-stats">🛡️ 5 | 💎 0/0 | 📚 30</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Game Over Dialog -->
+  <dialog id="gameover-dialog" class="modal-dialog">
+    <h2 id="gameover-title">Victory!</h2>
+    <p id="gameover-reason"></p>
+    <button id="btn-gameover-lobby" class="btn btn-primary">Return to Lobby</button>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,627 @@
+import { CARDS, CIVILIZATIONS, DECK_PRESETS } from '../shared/cards.js';
+import { DuelScene } from './duelScene.js';
+import { DeckBuilder, loadCustomDecks } from './deckBuilder.js';
+
+// DOM Elements
+const lobbyOverlay = document.getElementById('lobby-overlay');
+const hud = document.getElementById('hud');
+const playerNameInput = document.getElementById('player-name');
+const deckSelect = document.getElementById('deck-select');
+const deckDesc = document.getElementById('deck-desc');
+const btnPlayBot = document.getElementById('btn-play-bot');
+const btnCreateRoom = document.getElementById('btn-create-room');
+const roomCodeInput = document.getElementById('room-code-input');
+const btnJoinRoom = document.getElementById('btn-join-room');
+const btnRefreshRooms = document.getElementById('btn-refresh-rooms');
+const openRoomsList = document.getElementById('open-rooms-list');
+const waitingBanner = document.getElementById('waiting-banner');
+const waitingRoomCode = document.getElementById('waiting-room-code');
+const btnCancelRoom = document.getElementById('btn-cancel-room');
+
+const oppNameEl = document.getElementById('opp-name');
+const oppStatsEl = document.getElementById('opp-stats');
+const meNameEl = document.getElementById('me-name');
+const meStatsEl = document.getElementById('me-stats');
+const turnBadge = document.getElementById('turn-badge');
+const roomBadge = document.getElementById('room-badge');
+const btnEndTurn = document.getElementById('btn-end-turn');
+const btnLeaveDuel = document.getElementById('btn-leave-duel');
+
+const promptBanner = document.getElementById('prompt-banner');
+const promptText = document.getElementById('prompt-text');
+const promptActions = document.getElementById('prompt-actions');
+
+const cardInspector = document.getElementById('card-inspector');
+const selectionActions = document.getElementById('selection-actions');
+const selectionTitle = document.getElementById('selection-title');
+const selectionButtons = document.getElementById('selection-buttons');
+const duelLogPanel = document.getElementById('duel-log-panel');
+const btnToggleLog = document.getElementById('btn-toggle-log');
+const logChevron = document.getElementById('log-chevron');
+const duelLogEl = document.getElementById('duel-log');
+
+btnToggleLog.addEventListener('click', () => {
+  const collapsed = duelLogPanel.classList.toggle('collapsed');
+  btnToggleLog.setAttribute('aria-expanded', String(!collapsed));
+  logChevron.textContent = collapsed ? '▶' : '▼';
+});
+const toastEl = document.getElementById('toast');
+const gameOverDialog = document.getElementById('gameover-dialog');
+const gameOverTitle = document.getElementById('gameover-title');
+const gameOverReason = document.getElementById('gameover-reason');
+const btnGameOverLobby = document.getElementById('btn-gameover-lobby');
+
+const btnOpenDeckBuilder = document.getElementById('btn-open-deckbuilder');
+
+// Populate Deck Selector (Presets + Saved Custom Decks)
+function populateDeckSelect(selectId = null) {
+  const prev = selectId || deckSelect.value;
+  deckSelect.innerHTML = '';
+
+  const customDecks = loadCustomDecks();
+  if (customDecks.length > 0) {
+    const grp = document.createElement('optgroup');
+    grp.label = 'My Custom Decks';
+    customDecks.forEach((d) => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = `★ ${d.name} (${d.cards.length})`;
+      grp.appendChild(opt);
+    });
+    deckSelect.appendChild(grp);
+  }
+
+  const presetGrp = document.createElement('optgroup');
+  presetGrp.label = 'Starter Decks';
+  Object.values(DECK_PRESETS).forEach((d) => {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = d.name;
+    presetGrp.appendChild(opt);
+  });
+  deckSelect.appendChild(presetGrp);
+
+  if (prev && [...deckSelect.options].some((o) => o.value === prev)) {
+    deckSelect.value = prev;
+  }
+  updateDeckDesc();
+}
+
+function updateDeckDesc() {
+  const val = deckSelect.value;
+  const custom = loadCustomDecks().find((d) => d.id === val);
+  if (custom) {
+    deckDesc.textContent = `Custom 40-card deck "${custom.name}".`;
+  } else {
+    deckDesc.textContent = DECK_PRESETS[val]?.description || '';
+  }
+}
+
+function getSelectedDeckPayload() {
+  const val = deckSelect.value;
+  const custom = loadCustomDecks().find((d) => d.id === val);
+  return custom ? { deckId: val, customDeck: custom.cards } : { deckId: val };
+}
+
+deckSelect.addEventListener('change', updateDeckDesc);
+populateDeckSelect();
+
+// State
+let ws = null;
+let gameState = null;
+let selectedCard = null; // { entry, mode: 'hand' | 'attack' }
+let mulliganSelectedUids = new Set();
+let toastTimer = null;
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+}
+
+// Initialize 3D Arena
+const duelScene = new DuelScene(document.getElementById('arena-container'), {
+  onHoverCard: (entry) => renderInspector(entry),
+  onClickCard: (entry) => handleCardClick(entry),
+  onClickAttackPlayer: () => handleAttackPlayerClick(),
+  canDragHand: () => {
+    if (!gameState || gameState.phase !== 'MAIN' || gameState.pending) return false;
+    return gameState.activePlayer === gameState.viewerIndex;
+  },
+  onDragZoneChange: (zone, entry) => {
+    if (gameState?.pending) return;
+    if (!zone || !entry) {
+      promptBanner.classList.add('hidden');
+      return;
+    }
+    const def = CARDS[entry.data.cardId];
+    promptActions.innerHTML = '';
+    promptBanner.classList.remove('hidden');
+    if (zone === 'mana') {
+      promptText.textContent = `💎 Drop to Charge "${def.name}" as Mana`;
+    } else if (zone === 'battle') {
+      const actionLabel = def.type === 'creature' ? 'Summon' : 'Cast';
+      promptText.textContent = `⚔️ Drop to ${actionLabel} "${def.name}" (Cost ${def.cost})`;
+    }
+  },
+  onDropHandCard: (entry, zone) => {
+    selectedCard = null;
+    renderSelectionActions();
+    updateHighlights();
+    if (zone === 'mana') {
+      wsSend('charge_mana', { cardUid: entry.data.uid });
+    } else if (zone === 'battle') {
+      wsSend('play_card', { cardUid: entry.data.uid });
+    }
+  },
+  onDragAttackChange: (target, attackerEntry) => {
+    if (gameState?.pending) return;
+    if (!target || !attackerEntry) {
+      promptBanner.classList.add('hidden');
+      return;
+    }
+    const atkDef = CARDS[attackerEntry.data.cardId];
+    promptActions.innerHTML = '';
+    promptBanner.classList.remove('hidden');
+    if (target.type === 'player') {
+      const oppShields = gameState.players[1 - gameState.viewerIndex].shields.length;
+      promptText.textContent =
+        oppShields > 0
+          ? `🛡️ Drop to Break Opponent's Shield with ${atkDef.name}!`
+          : `🏆 Drop for Direct Attack with ${atkDef.name}!`;
+    } else if (target.type === 'creature' && target.entry) {
+      const targetDef = CARDS[target.entry.data.cardId];
+      promptText.textContent = `⚔️ Drop to Attack ${targetDef.name} (${targetDef.power}) with ${atkDef.name}!`;
+    }
+  },
+  onDropAttack: (attackerEntry, targetType, targetUid) => {
+    selectedCard = null;
+    renderSelectionActions();
+    updateHighlights();
+    wsSend('declare_attack', {
+      attackerUid: attackerEntry.data.uid,
+      targetType,
+      targetUid
+    });
+  }
+});
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.addEventListener('open', () => {
+    wsSend('list_rooms');
+  });
+
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'room_list') {
+      renderOpenRooms(msg.rooms);
+    } else if (msg.type === 'room_created') {
+      waitingRoomCode.textContent = msg.roomId;
+      waitingBanner.classList.remove('hidden');
+    } else if (msg.type === 'duel_started') {
+      mulliganSelectedUids.clear();
+      waitingBanner.classList.add('hidden');
+      lobbyOverlay.classList.add('hidden');
+      hud.classList.remove('hidden');
+    } else if (msg.type === 'game_state') {
+      gameState = msg.state;
+      renderGameState();
+    } else if (msg.type === 'error') {
+      showToast(msg.message);
+    } else if (msg.type === 'opponent_left') {
+      showToast(msg.message);
+      returnToLobby();
+    }
+  });
+
+  ws.addEventListener('close', () => {
+    setTimeout(connectWS, 2000);
+  });
+}
+
+function wsSend(type, payload = {}) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type, ...payload }));
+  }
+}
+
+function returnToLobby() {
+  if (gameOverDialog.open) gameOverDialog.close();
+  gameState = null;
+  selectedCard = null;
+  duelScene.setSelection(null, [], false);
+  hud.classList.add('hidden');
+  waitingBanner.classList.add('hidden');
+  lobbyOverlay.classList.remove('hidden');
+  wsSend('leave_room');
+}
+
+// Initialize Deck Builder
+const deckBuilder = new DeckBuilder({
+  onNotify: (msg) => showToast(msg),
+  onSaveDeck: (saved) => {
+    populateDeckSelect(saved.id);
+    showToast(`Saved deck "${saved.name}"!`);
+  }
+});
+
+btnOpenDeckBuilder.addEventListener('click', () => {
+  const custom = loadCustomDecks().find((d) => d.id === deckSelect.value);
+  deckBuilder.open(custom || null);
+});
+
+// Lobby Events
+btnPlayBot.addEventListener('click', () => {
+  wsSend('play_bot', {
+    name: playerNameInput.value.trim() || 'Duelist',
+    ...getSelectedDeckPayload()
+  });
+});
+
+btnCreateRoom.addEventListener('click', () => {
+  wsSend('create_room', {
+    name: playerNameInput.value.trim() || 'Player 1',
+    ...getSelectedDeckPayload()
+  });
+});
+
+btnJoinRoom.addEventListener('click', () => {
+  const code = roomCodeInput.value.trim().toUpperCase();
+  if (!code) return showToast('Enter a room code.');
+  wsSend('join_room', {
+    roomId: code,
+    name: playerNameInput.value.trim() || 'Player 2',
+    ...getSelectedDeckPayload()
+  });
+});
+
+btnRefreshRooms.addEventListener('click', () => wsSend('list_rooms'));
+btnCancelRoom.addEventListener('click', () => {
+  waitingBanner.classList.add('hidden');
+  wsSend('leave_room');
+});
+btnLeaveDuel.addEventListener('click', returnToLobby);
+btnGameOverLobby.addEventListener('click', returnToLobby);
+
+btnEndTurn.addEventListener('click', () => {
+  selectedCard = null;
+  wsSend('end_turn');
+});
+
+function renderOpenRooms(rooms) {
+  openRoomsList.innerHTML = '';
+  if (!rooms || rooms.length === 0) {
+    openRoomsList.innerHTML = '<div class="empty-rooms">No open rooms right now. Create one!</div>';
+    return;
+  }
+  rooms.forEach((r) => {
+    const row = document.createElement('div');
+    row.className = 'room-item';
+    row.innerHTML = `
+      <div>
+        <strong>${r.roomId}</strong> • ${r.hostName}
+        <div style="font-size:11px;color:#94a3b8">${r.deckName}</div>
+      </div>
+    `;
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-accent btn-sm';
+    btn.textContent = 'Join';
+    btn.addEventListener('click', () => {
+      wsSend('join_room', {
+        roomId: r.roomId,
+        name: playerNameInput.value.trim() || 'Player 2',
+        ...getSelectedDeckPayload()
+      });
+    });
+    row.appendChild(btn);
+    openRoomsList.appendChild(row);
+  });
+}
+
+// ================= GAME STATE & INTERACTION =================
+
+function renderInspector(entry) {
+  if (!entry || entry.data.hidden) {
+    cardInspector.className = 'inspector-card empty';
+    cardInspector.innerHTML = '<div class="inspector-placeholder">Hover or click any face-up card on the 3D tabletop to inspect it.</div>';
+    return;
+  }
+  const def = CARDS[entry.data.cardId];
+  if (!def) return;
+  const civ = CIVILIZATIONS[def.civ];
+  const imgUrl = def.id.startsWith('dm_') && def.dataId ? `/api/card-img/${def.dataId}` : `/cards/${def.id}.webp`;
+  cardInspector.className = 'inspector-card';
+  cardInspector.innerHTML = `
+    <img src="${imgUrl}" alt="${def.name}" style="width:100%;border-radius:10px;margin-bottom:8px;display:block;" onerror="this.style.display='none'" />
+    <div class="insp-header">
+      <span class="insp-name">${def.name}</span>
+      <span class="insp-cost" style="border-color:${civ.color}">${def.cost}</span>
+    </div>
+    <div class="insp-meta" style="color:${civ.accent}">${civ.symbol} ${civ.name} • ${def.race}</div>
+    ${def.type === 'creature' ? `<div class="insp-power">⚡ Power: ${def.power}${def.powerAttacker ? ` (+${def.powerAttacker} attacking)` : ''}</div>` : ''}
+    <div class="insp-text">${def.text}</div>
+  `;
+}
+
+function handleCardClick(entry) {
+  if (!gameState || gameState.phase === 'GAME_OVER') return;
+  const meIdx = gameState.viewerIndex;
+  const p = gameState.pending;
+
+  // 0. Handle Mulligan card selection
+  if (gameState.phase === 'MULLIGAN') {
+    if (!gameState.mulliganDone?.[meIdx] && entry.isMine && entry.zone === 'hand') {
+      if (mulliganSelectedUids.has(entry.data.uid)) {
+        mulliganSelectedUids.delete(entry.data.uid);
+      } else {
+        mulliganSelectedUids.add(entry.data.uid);
+      }
+      renderGameState();
+    }
+    return;
+  }
+
+  // 1. Handle Pending Target Selection
+  if (p && p.player === meIdx && p.type === 'SELECT_TARGET') {
+    const valid = p.validTargets.some((t) => t.uid === entry.data.uid);
+    if (valid) {
+      wsSend('resolve_target', { targetUid: entry.data.uid });
+      return;
+    }
+  }
+
+  // 2. Handle Pending Blocker Selection
+  if (p && p.player === meIdx && p.type === 'BLOCKER_CHOICE') {
+    if (p.validBlockers.includes(entry.data.uid)) {
+      wsSend('resolve_blocker', { blockerUid: entry.data.uid });
+      return;
+    }
+  }
+
+  if (gameState.activePlayer !== meIdx || p) return;
+
+  // 3. If we already selected an attacker, check if clicking a tapped enemy creature
+  if (selectedCard && selectedCard.mode === 'attack' && !entry.isMine && entry.zone === 'battle' && entry.data.tapped) {
+    wsSend('declare_attack', {
+      attackerUid: selectedCard.entry.data.uid,
+      targetType: 'creature',
+      targetUid: entry.data.uid
+    });
+    selectedCard = null;
+    updateHighlights();
+    return;
+  }
+
+  // 4. Selecting our own card in Hand
+  if (entry.isMine && entry.zone === 'hand') {
+    selectedCard = { entry, mode: 'hand' };
+    renderSelectionActions();
+    updateHighlights();
+    return;
+  }
+
+  // 5. Selecting our own ready creature in Battle Zone to Attack
+  if (entry.isMine && entry.zone === 'battle') {
+    if (entry.data.tapped) return showToast('This creature is already tapped.');
+    if (entry.data.summoningSickness) return showToast('Summoning sickness: cannot attack this turn.');
+    selectedCard = { entry, mode: 'attack' };
+    renderSelectionActions();
+    updateHighlights();
+    return;
+  }
+
+  selectedCard = null;
+  renderSelectionActions();
+  updateHighlights();
+}
+
+function handleAttackPlayerClick() {
+  if (!selectedCard || selectedCard.mode !== 'attack') return;
+  wsSend('declare_attack', {
+    attackerUid: selectedCard.entry.data.uid,
+    targetType: 'player'
+  });
+  selectedCard = null;
+  renderSelectionActions();
+  updateHighlights();
+}
+
+function renderSelectionActions() {
+  if (!selectedCard || !gameState) {
+    selectionActions.classList.add('hidden');
+    return;
+  }
+  const { entry, mode } = selectedCard;
+  const def = CARDS[entry.data.cardId];
+  const me = gameState.players[gameState.viewerIndex];
+
+  selectionActions.classList.remove('hidden');
+  selectionTitle.textContent = def.name;
+  selectionButtons.innerHTML = '';
+
+  if (mode === 'hand') {
+    const btnPlay = document.createElement('button');
+    btnPlay.className = 'btn btn-primary btn-sm';
+    btnPlay.textContent = `${def.type === 'creature' ? 'Summon' : 'Cast'} (${def.cost} Mana)`;
+    btnPlay.addEventListener('click', () => {
+      wsSend('play_card', { cardUid: entry.data.uid });
+      selectedCard = null;
+      renderSelectionActions();
+      updateHighlights();
+    });
+    selectionButtons.appendChild(btnPlay);
+
+    if (!me.chargedManaThisTurn) {
+      const btnMana = document.createElement('button');
+      btnMana.className = 'btn btn-secondary btn-sm';
+      btnMana.textContent = 'Charge as Mana (1/turn)';
+      btnMana.addEventListener('click', () => {
+        wsSend('charge_mana', { cardUid: entry.data.uid });
+        selectedCard = null;
+        renderSelectionActions();
+        updateHighlights();
+      });
+      selectionButtons.appendChild(btnMana);
+    }
+  } else if (mode === 'attack') {
+    const btnAtkPlayer = document.createElement('button');
+    btnAtkPlayer.className = 'btn btn-danger btn-sm';
+    const oppShields = gameState.players[1 - gameState.viewerIndex].shields.length;
+    btnAtkPlayer.textContent = oppShields > 0 ? '⚔️ Attack Opponent Shields' : '🏆 Direct Attack (Win!)';
+    btnAtkPlayer.addEventListener('click', handleAttackPlayerClick);
+    selectionButtons.appendChild(btnAtkPlayer);
+  }
+
+  const btnCancel = document.createElement('button');
+  btnCancel.className = 'btn btn-ghost btn-sm';
+  btnCancel.textContent = 'Cancel';
+  btnCancel.addEventListener('click', () => {
+    selectedCard = null;
+    renderSelectionActions();
+    updateHighlights();
+  });
+  selectionButtons.appendChild(btnCancel);
+}
+
+function updateHighlights() {
+  if (!gameState) return;
+  const meIdx = gameState.viewerIndex;
+  const opp = gameState.players[1 - meIdx];
+  const p = gameState.pending;
+
+  if (gameState.phase === 'MULLIGAN') {
+    duelScene.setSelection(null, [...mulliganSelectedUids], false);
+    return;
+  }
+
+  if (p && p.player === meIdx) {
+    if (p.type === 'SELECT_TARGET') {
+      duelScene.setSelection(null, p.validTargets.map((t) => t.uid), false);
+      return;
+    }
+    if (p.type === 'BLOCKER_CHOICE') {
+      duelScene.setSelection(null, p.validBlockers, false);
+      return;
+    }
+  }
+
+  if (selectedCard && selectedCard.mode === 'attack') {
+    const tappedEnemyUids = opp.battle.filter((c) => c.tapped).map((c) => c.uid);
+    duelScene.setSelection(selectedCard.entry.data.uid, tappedEnemyUids, true);
+    return;
+  }
+
+  duelScene.setSelection(selectedCard ? selectedCard.entry.data.uid : null, [], false);
+}
+
+function renderGameState() {
+  if (!gameState) return;
+  duelScene.updateState(gameState);
+
+  const meIdx = gameState.viewerIndex;
+  const oppIdx = 1 - meIdx;
+  const me = gameState.players[meIdx];
+  const opp = gameState.players[oppIdx];
+
+  const countMana = (manaList) => {
+    const untapped = manaList.filter((m) => !m.tapped).length;
+    return `${untapped}/${manaList.length}`;
+  };
+
+  meNameEl.textContent = me.name;
+  meStatsEl.textContent = `🛡️ ${me.shields.length} | 💎 ${countMana(me.mana)} | 📚 ${me.deckCount}`;
+
+  oppNameEl.textContent = opp.name;
+  oppStatsEl.textContent = `🛡️ ${opp.shields.length} | 💎 ${countMana(opp.mana)} | 📚 ${opp.deckCount}`;
+
+  const isMyTurn = gameState.activePlayer === meIdx;
+  turnBadge.textContent = `TURN ${gameState.turn} • ${isMyTurn ? 'YOUR TURN' : `${opp.name.toUpperCase()}'S TURN`}`;
+  turnBadge.className = isMyTurn ? 'turn-badge' : 'turn-badge opp-turn';
+  roomBadge.textContent = `ROOM: ${gameState.roomId}`;
+
+  btnEndTurn.disabled =
+    gameState.phase !== 'MAIN' || !isMyTurn || !!gameState.pending;
+
+  // Render Mulligan or Pending Prompts
+  const p = gameState.pending;
+  if (gameState.phase === 'MULLIGAN') {
+    promptBanner.classList.remove('hidden');
+    promptActions.innerHTML = '';
+    if (!gameState.mulliganDone?.[meIdx]) {
+      const count = mulliganSelectedUids.size;
+      promptText.textContent = `🔄 Mulligan: Click cards in Hand to shuffle back (${count} selected)`;
+      const btnSubmit = document.createElement('button');
+      btnSubmit.className = 'btn btn-primary btn-sm';
+      btnSubmit.textContent = count > 0 ? `Shuffle & Redraw (${count})` : 'Keep Hand';
+      btnSubmit.addEventListener('click', () => {
+        const uids = [...mulliganSelectedUids];
+        mulliganSelectedUids.clear();
+        wsSend('submit_mulligan', { cardUids: uids });
+      });
+      promptActions.appendChild(btnSubmit);
+    } else {
+      promptText.textContent = `Waiting for ${opp.name} to finish Mulligan...`;
+    }
+  } else if (p && p.player === meIdx) {
+    promptBanner.classList.remove('hidden');
+    promptActions.innerHTML = '';
+
+    if (p.type === 'SELECT_TARGET') {
+      promptText.textContent = `${p.cardName}: Click a highlighted creature on the 3D board!`;
+    } else if (p.type === 'BLOCKER_CHOICE') {
+      promptText.textContent = 'Opponent is attacking! Click a highlighted Blocker to intercept, or Pass:';
+      const btnPass = document.createElement('button');
+      btnPass.className = 'btn btn-ghost btn-sm';
+      btnPass.style.background = '#0f172a';
+      btnPass.textContent = 'Do Not Block';
+      btnPass.addEventListener('click', () => wsSend('resolve_blocker', { blockerUid: null }));
+      promptActions.appendChild(btnPass);
+    } else if (p.type === 'SHIELD_TRIGGER') {
+      promptText.textContent = `SHIELD TRIGGER! Cast/Summon ${p.card.def.name} for FREE?`;
+      const btnCast = document.createElement('button');
+      btnCast.className = 'btn btn-primary btn-sm';
+      btnCast.textContent = 'Use Trigger!';
+      btnCast.addEventListener('click', () => wsSend('resolve_shield_trigger', { useTrigger: true }));
+
+      const btnSkip = document.createElement('button');
+      btnSkip.className = 'btn btn-ghost btn-sm';
+      btnSkip.style.background = '#0f172a';
+      btnSkip.textContent = 'Add to Hand';
+      btnSkip.addEventListener('click', () => wsSend('resolve_shield_trigger', { useTrigger: false }));
+      promptActions.append(btnCast, btnSkip);
+    }
+  } else if (p && p.player !== meIdx) {
+    promptBanner.classList.remove('hidden');
+    promptActions.innerHTML = '';
+    promptText.textContent = `Waiting for ${opp.name} to respond...`;
+  } else {
+    promptBanner.classList.add('hidden');
+  }
+
+  // Render Logs
+  duelLogEl.innerHTML = '';
+  gameState.logs.forEach((l) => {
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    div.innerHTML = `<span class="log-turn">[T${l.turn}]</span>${l.msg}`;
+    duelLogEl.appendChild(div);
+  });
+  duelLogEl.scrollTop = duelLogEl.scrollHeight;
+
+  renderSelectionActions();
+  updateHighlights();
+
+  // Game Over Dialog
+  if (gameState.phase === 'GAME_OVER' && !gameOverDialog.open) {
+    const iWon = gameState.winner === meIdx;
+    gameOverTitle.textContent = iWon ? '🏆 VICTORY!' : '💀 DEFEAT';
+    gameOverReason.textContent = gameState.winReason;
+    gameOverDialog.showModal();
+  }
+}
+
+connectWS();
