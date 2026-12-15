@@ -1,5 +1,4 @@
 import { CARDS, CIVILIZATIONS, DECK_PRESETS } from '../shared/cards.js';
-import { DuelScene } from './duelScene.js';
 import { DeckBuilder, loadCustomDecks } from './deckBuilder.js';
 
 // DOM Elements
@@ -183,71 +182,77 @@ btnInstallApp.addEventListener('click', async () => {
 });
 
 // Initialize 3D Arena
-const duelScene = new DuelScene(document.getElementById('arena-container'), {
-  onHoverCard: (entry) => renderInspector(entry),
-  onClickCard: (entry) => handleCardClick(entry),
-  onClickAttackPlayer: () => handleAttackPlayerClick(),
-  canDragHand: () => {
-    if (!gameState || gameState.phase !== 'MAIN' || gameState.pending) return false;
-    return gameState.activePlayer === gameState.viewerIndex;
-  },
-  onDragZoneChange: (zone, entry) => {
-    if (gameState?.pending) return;
-    if (!zone || !entry) {
-      promptBanner.classList.add('hidden');
-      return;
+let duelScene = null;
+
+async function ensureDuelScene() {
+  if (duelScene) return;
+  const { DuelScene } = await import('./duelScene.js');
+  duelScene = new DuelScene(document.getElementById('arena-container'), {
+    onHoverCard: (entry) => renderInspector(entry),
+    onClickCard: (entry) => handleCardClick(entry),
+    onClickAttackPlayer: () => handleAttackPlayerClick(),
+    canDragHand: () => {
+      if (!gameState || gameState.phase !== 'MAIN' || gameState.pending) return false;
+      return gameState.activePlayer === gameState.viewerIndex;
+    },
+    onDragZoneChange: (zone, entry) => {
+      if (gameState?.pending) return;
+      if (!zone || !entry) {
+        promptBanner.classList.add('hidden');
+        return;
+      }
+      const def = CARDS[entry.data.cardId];
+      promptActions.innerHTML = '';
+      promptBanner.classList.remove('hidden');
+      if (zone === 'mana') {
+        promptText.textContent = `💎 Drop to Charge "${def.name}" as Mana`;
+      } else if (zone === 'battle') {
+        const actionLabel = def.type === 'creature' ? 'Summon' : 'Cast';
+        promptText.textContent = `⚔️ Drop to ${actionLabel} "${def.name}" (Cost ${def.cost})`;
+      }
+    },
+    onDropHandCard: (entry, zone) => {
+      selectedCard = null;
+      renderSelectionActions();
+      updateHighlights();
+      if (zone === 'mana') {
+        sendAction('charge_mana', { cardUid: entry.data.uid });
+      } else if (zone === 'battle') {
+        sendAction('play_card', { cardUid: entry.data.uid });
+      }
+    },
+    onDragAttackChange: (target, attackerEntry) => {
+      if (gameState?.pending) return;
+      if (!target || !attackerEntry) {
+        promptBanner.classList.add('hidden');
+        return;
+      }
+      const atkDef = CARDS[attackerEntry.data.cardId];
+      promptActions.innerHTML = '';
+      promptBanner.classList.remove('hidden');
+      if (target.type === 'player') {
+        const oppShields = gameState.players[1 - gameState.viewerIndex].shields.length;
+        promptText.textContent =
+          oppShields > 0
+            ? `🛡️ Drop to Break Opponent's Shield with ${atkDef.name}!`
+            : `🏆 Drop for Direct Attack with ${atkDef.name}!`;
+      } else if (target.type === 'creature' && target.entry) {
+        const targetDef = CARDS[target.entry.data.cardId];
+        promptText.textContent = `⚔️ Drop to Attack ${targetDef.name} (${targetDef.power}) with ${atkDef.name}!`;
+      }
+    },
+    onDropAttack: (attackerEntry, targetType, targetUid) => {
+      selectedCard = null;
+      renderSelectionActions();
+      updateHighlights();
+      sendAction('declare_attack', {
+        attackerUid: attackerEntry.data.uid,
+        targetType,
+        targetUid
+      });
     }
-    const def = CARDS[entry.data.cardId];
-    promptActions.innerHTML = '';
-    promptBanner.classList.remove('hidden');
-    if (zone === 'mana') {
-      promptText.textContent = `💎 Drop to Charge "${def.name}" as Mana`;
-    } else if (zone === 'battle') {
-      const actionLabel = def.type === 'creature' ? 'Summon' : 'Cast';
-      promptText.textContent = `⚔️ Drop to ${actionLabel} "${def.name}" (Cost ${def.cost})`;
-    }
-  },
-  onDropHandCard: (entry, zone) => {
-    selectedCard = null;
-    renderSelectionActions();
-    updateHighlights();
-    if (zone === 'mana') {
-      sendAction('charge_mana', { cardUid: entry.data.uid });
-    } else if (zone === 'battle') {
-      sendAction('play_card', { cardUid: entry.data.uid });
-    }
-  },
-  onDragAttackChange: (target, attackerEntry) => {
-    if (gameState?.pending) return;
-    if (!target || !attackerEntry) {
-      promptBanner.classList.add('hidden');
-      return;
-    }
-    const atkDef = CARDS[attackerEntry.data.cardId];
-    promptActions.innerHTML = '';
-    promptBanner.classList.remove('hidden');
-    if (target.type === 'player') {
-      const oppShields = gameState.players[1 - gameState.viewerIndex].shields.length;
-      promptText.textContent =
-        oppShields > 0
-          ? `🛡️ Drop to Break Opponent's Shield with ${atkDef.name}!`
-          : `🏆 Drop for Direct Attack with ${atkDef.name}!`;
-    } else if (target.type === 'creature' && target.entry) {
-      const targetDef = CARDS[target.entry.data.cardId];
-      promptText.textContent = `⚔️ Drop to Attack ${targetDef.name} (${targetDef.power}) with ${atkDef.name}!`;
-    }
-  },
-  onDropAttack: (attackerEntry, targetType, targetUid) => {
-    selectedCard = null;
-    renderSelectionActions();
-    updateHighlights();
-    sendAction('declare_attack', {
-      attackerUid: attackerEntry.data.uid,
-      targetType,
-      targetUid
-    });
-  }
-});
+  });
+}
 
 function connectSession() {
   (async () => {
@@ -260,7 +265,9 @@ function connectSession() {
         const events = await fetch(`/api/events/${clientId}`);
         if (!events.ok) throw new Error('Game session expired');
         const { messages = [] } = await events.json();
-        messages.forEach(handleServerMessage);
+        for (const message of messages) {
+          await handleServerMessage(message);
+        }
         await new Promise((resolve) => setTimeout(resolve, 800));
       }
     } catch (error) {
@@ -271,13 +278,15 @@ function connectSession() {
   })();
 }
 
-function handleServerMessage(msg) {
+async function handleServerMessage(msg) {
     if (msg.type === 'room_list') {
       renderOpenRooms(msg.rooms);
     } else if (msg.type === 'room_created') {
       waitingRoomCode.textContent = msg.roomId;
       waitingBanner.classList.remove('hidden');
     } else if (msg.type === 'duel_started') {
+      await ensureDuelScene();
+      duelScene.setPaused(false);
       mulliganSelectedUids.clear();
       waitingBanner.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
@@ -312,7 +321,8 @@ function returnToLobby() {
   gameState = null;
   updateRotateScreenHint();
   selectedCard = null;
-  duelScene.setSelection(null, [], false);
+  duelScene?.setPaused(true);
+  duelScene?.setSelection(null, [], false);
   hud.classList.add('hidden');
   waitingBanner.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
@@ -574,7 +584,7 @@ function renderSelectionActions() {
 }
 
 function positionSelectionActions() {
-  if (!selectedCard) return;
+  if (!selectedCard || !duelScene) return;
   const bounds = duelScene.getCardScreenBounds(selectedCard.entry.data.uid);
   if (!bounds) return;
 
@@ -588,7 +598,7 @@ function positionSelectionActions() {
 window.addEventListener('resize', positionSelectionActions);
 
 function updateHighlights() {
-  if (!gameState) return;
+  if (!gameState || !duelScene) return;
   const meIdx = gameState.viewerIndex;
   const opp = gameState.players[1 - meIdx];
   const p = gameState.pending;
@@ -619,7 +629,7 @@ function updateHighlights() {
 }
 
 function renderGameState() {
-  if (!gameState) return;
+  if (!gameState || !duelScene) return;
   updateRotateScreenHint();
   duelScene.updateState(gameState);
 

@@ -24,13 +24,15 @@ export class DuelScene {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2(-99, -99);
+    this._cardRaycastTargets = [];
+    this._hoverRaycastDirty = true;
 
     this.cardMeshes = new Map(); // uid -> { mesh, targetPos, targetQuat, targetScale, data, zone, isMine }
     this.deckStacks = { me: null, opp: null };
@@ -55,6 +57,21 @@ export class DuelScene {
     this._bindEvents();
 
     this.clock = new THREE.Clock();
+    this._tempTarget = new THREE.Vector3();
+    this._tempScale = new THREE.Vector3();
+    this._dragScale = new THREE.Vector3(1.15, 1.15, 1.15);
+    this._dragQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0, 0));
+    this._isDisposed = false;
+    this._paused = false;
+    this._onVisibilityChange = () => {
+      cancelAnimationFrame(this._raf);
+      if (!document.hidden && !this._isDisposed && !this._paused) {
+        this.clock.start();
+        this._hoverRaycastDirty = true;
+        this._animate();
+      }
+    };
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
     this._animate();
   }
 
@@ -65,7 +82,7 @@ export class DuelScene {
     const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.8);
     keyLight.position.set(4, 18, 9);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 40;
     keyLight.shadow.camera.left = -14;
@@ -221,12 +238,12 @@ export class DuelScene {
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this._hoverRaycastDirty = true;
 
       if (this.callbacks.canDragHand && !this.callbacks.canDragHand()) return;
 
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const meshes = Array.from(this.cardMeshes.values()).map((c) => c.mesh);
-      const hits = this.raycaster.intersectObjects(meshes, false);
+      const hits = this.raycaster.intersectObjects(this._cardRaycastTargets, false);
       if (hits.length > 0) {
         const uid = hits[0].object.userData.uid;
         const entry = this.cardMeshes.get(uid);
@@ -265,6 +282,7 @@ export class DuelScene {
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this._hoverRaycastDirty = true;
 
       if (this.dragState) {
         const dx = e.clientX - this.dragState.startX;
@@ -302,8 +320,7 @@ export class DuelScene {
               this.attackLine.visible = true;
 
               // Check if hovering a tapped enemy creature or opponent shield zone
-              const meshes = Array.from(this.cardMeshes.values()).map((c) => c.mesh);
-              const hits = this.raycaster.intersectObjects(meshes, false);
+              const hits = this.raycaster.intersectObjects(this._cardRaycastTargets, false);
               let nextTarget = null;
 
               if (hits.length > 0) {
@@ -365,10 +382,10 @@ export class DuelScene {
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this._hoverRaycastDirty = true;
 
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const meshes = Array.from(this.cardMeshes.values()).map((c) => c.mesh);
-      const hits = this.raycaster.intersectObjects(meshes, false);
+      const hits = this.raycaster.intersectObjects(this._cardRaycastTargets, false);
 
       if (hits.length > 0) {
         const uid = hits[0].object.userData.uid;
@@ -463,6 +480,7 @@ export class DuelScene {
 
   updateState(state) {
     this.state = state;
+    this._hoverRaycastDirty = true;
     const meIdx = state.viewerIndex;
     const oppIdx = 1 - meIdx;
     const me = state.players[meIdx];
@@ -581,31 +599,30 @@ export class DuelScene {
         this.cardMeshes.delete(uid);
       }
     }
+    this._cardRaycastTargets = Array.from(this.cardMeshes.values(), (entry) => entry.mesh);
+  }
+
+  setPaused(paused) {
+    if (this._paused === paused) return;
+    this._paused = paused;
+    cancelAnimationFrame(this._raf);
+    if (!paused && !document.hidden && !this._isDisposed) {
+      this.clock.start();
+      this._hoverRaycastDirty = true;
+      this._animate();
+    }
   }
 
   _animate() {
+    if (this._isDisposed || this._paused || document.hidden) return;
     this._raf = requestAnimationFrame(() => this._animate());
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
-    // Raycast hover
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    const meshes = Array.from(this.cardMeshes.values()).map((c) => c.mesh);
-    const hits = this.raycaster.intersectObjects(meshes, false);
-    const nextHover = hits.length > 0 ? hits[0].object.userData.uid : null;
-
-    if (nextHover !== this.hoveredUid) {
-      this.hoveredUid = nextHover;
-      if (this.callbacks.onHoverCard) {
-        const entry = nextHover ? this.cardMeshes.get(nextHover) : null;
-        this.callbacks.onHoverCard(entry || null);
-      }
-    }
-
     // Smooth card interpolation + hover/highlight lift + drag
     const lerpSpeed = 1 - Math.pow(0.0008, dt);
     const dragLerpSpeed = 1 - Math.pow(0.00001, dt);
-    const dragQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0, 0));
+    let cardsMoving = false;
 
     for (const [uid, entry] of this.cardMeshes.entries()) {
       const isDragged =
@@ -614,13 +631,11 @@ export class DuelScene {
         this.dragState.isDragging &&
         this.dragState.uid === uid;
       if (isDragged) {
-        entry.mesh.material[2].emissive = new THREE.Color(
-          this.dragState.dropZone === 'mana' ? 0x22c55e : 0x38bdf8
-        );
+        entry.mesh.material[2].emissive.setHex(this.dragState.dropZone === 'mana' ? 0x22c55e : 0x38bdf8);
         entry.mesh.material[2].emissiveIntensity = 0.4;
         entry.mesh.position.lerp(this.dragWorldPos, dragLerpSpeed);
-        entry.mesh.quaternion.slerp(dragQuat, dragLerpSpeed);
-        entry.mesh.scale.lerp(new THREE.Vector3(1.15, 1.15, 1.15), dragLerpSpeed);
+        entry.mesh.quaternion.slerp(this._dragQuat, dragLerpSpeed);
+        entry.mesh.scale.lerp(this._dragScale, dragLerpSpeed);
         continue;
       }
 
@@ -634,8 +649,8 @@ export class DuelScene {
         this.dragState.mode === 'attack' &&
         this.dragState.attackTarget?.uid === uid;
 
-      const target = entry.targetPos.clone();
-      let scaleTarget = entry.targetScale.clone();
+      const target = this._tempTarget.copy(entry.targetPos);
+      const scaleTarget = this._tempScale.copy(entry.targetScale);
 
       const isHovered = uid === this.hoveredUid;
       const isSelected = uid === this.selectedUid;
@@ -650,20 +665,43 @@ export class DuelScene {
       }
 
       if (isSelected || isAttackSource) {
-        entry.mesh.material[2].emissive = new THREE.Color(isAttackSource ? 0xef4444 : 0x38bdf8);
+        entry.mesh.material[2].emissive.setHex(isAttackSource ? 0xef4444 : 0x38bdf8);
         entry.mesh.material[2].emissiveIntensity = 0.4;
       } else if (isHighlighted || isAttackHoveredTarget) {
-        entry.mesh.material[2].emissive = new THREE.Color(isAttackHoveredTarget ? 0xef4444 : 0xf59e0b);
+        entry.mesh.material[2].emissive.setHex(isAttackHoveredTarget ? 0xef4444 : 0xf59e0b);
         entry.mesh.material[2].emissiveIntensity = 0.3 + Math.sin(t * 6) * 0.2;
       } else {
-        entry.mesh.material[2].emissive = new THREE.Color(0x000000);
+        entry.mesh.material[2].emissive.setHex(0x000000);
         entry.mesh.material[2].emissiveIntensity = 0;
       }
 
+      if (
+        entry.mesh.position.distanceToSquared(target) > 0.00001 ||
+        Math.abs(entry.mesh.quaternion.dot(entry.targetQuat)) < 0.99999 ||
+        entry.mesh.scale.distanceToSquared(scaleTarget) > 0.00001
+      ) {
+        cardsMoving = true;
+      }
       entry.mesh.position.lerp(target, lerpSpeed);
       entry.mesh.quaternion.slerp(entry.targetQuat, lerpSpeed);
       entry.mesh.scale.lerp(scaleTarget, lerpSpeed);
     }
+
+    if (this._hoverRaycastDirty) {
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this._cardRaycastTargets, false);
+      const nextHover = hits.length > 0 ? hits[0].object.userData.uid : null;
+
+      if (nextHover !== this.hoveredUid) {
+        this.hoveredUid = nextHover;
+        if (this.callbacks.onHoverCard) {
+          const entry = nextHover ? this.cardMeshes.get(nextHover) : null;
+          this.callbacks.onHoverCard(entry || null);
+        }
+      }
+      this._hoverRaycastDirty = false;
+    }
+    if (cardsMoving) this._hoverRaycastDirty = true;
 
     // Animate Attack Pad pulse
     if (this.oppAttackPad.material.opacity > 0.05) {
@@ -697,7 +735,9 @@ export class DuelScene {
   }
 
   dispose() {
+    this._isDisposed = true;
     cancelAnimationFrame(this._raf);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('pointerup', this._onPointerUp);
     this.renderer.domElement.removeEventListener('pointerdown', this._onPointerDown);

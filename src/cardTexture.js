@@ -417,8 +417,8 @@ let battlefieldTextureCache = null;
 export function getBattlefieldTexture() {
   if (battlefieldTextureCache) return battlefieldTextureCache;
 
-  const W = 2048;
-  const H = 1824;
+  const W = 1024;
+  const H = 912;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -433,7 +433,7 @@ export function getBattlefieldTexture() {
   ctx.fillRect(0, 0, W, H);
 
   // Subtle matte playmat grain
-  for (let i = 0; i < 6500; i++) {
+  for (let i = 0; i < 1800; i++) {
     const gx = (i * 7919) % W;
     const gy = (i * 6271) % H;
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.04)';
