@@ -55,6 +55,12 @@ const gameOverReason = document.getElementById('gameover-reason');
 const btnGameOverLobby = document.getElementById('btn-gameover-lobby');
 
 const btnOpenDeckBuilder = document.getElementById('btn-open-deckbuilder');
+const assetLoadingScreen = document.getElementById('asset-loading-screen');
+const assetLoadingStatus = document.getElementById('asset-loading-status');
+const assetLoadingProgress = document.getElementById('asset-loading-progress');
+const assetLoadingCount = document.getElementById('asset-loading-count');
+const assetLoadingRetry = document.getElementById('asset-loading-retry');
+const assetLoadingContinue = document.getElementById('asset-loading-continue');
 
 // Populate Deck Selector (Presets + Saved Custom Decks)
 function populateDeckSelect(selectId = null) {
@@ -122,6 +128,107 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
 }
+
+let appStarted = false;
+
+function startApplication() {
+  if (appStarted) return;
+  appStarted = true;
+  assetLoadingScreen.classList.add('hidden');
+  connectSession();
+}
+
+async function preloadCardAssets() {
+  if (!('caches' in window)) {
+    throw new Error('Cache penyimpanan aset tidak tersedia di browser ini.');
+  }
+
+  const cache = await caches.open('duel-masters-shell-v3');
+  let manifestResponse;
+  try {
+    manifestResponse = await fetch('/cards/asset-manifest.json');
+    if (!manifestResponse.ok) {
+      throw new Error(`Daftar aset gagal dimuat (${manifestResponse.status}).`);
+    }
+    await cache.put('/cards/asset-manifest.json', manifestResponse.clone());
+  } catch (error) {
+    const cachedManifest = await cache.match('/cards/asset-manifest.json');
+    if (!cachedManifest) throw error;
+    manifestResponse = cachedManifest;
+  }
+
+  const assetUrls = await manifestResponse.json();
+  if (!Array.isArray(assetUrls) || assetUrls.length === 0) {
+    throw new Error('Daftar aset kartu kosong atau formatnya tidak valid.');
+  }
+
+  let completed = 0;
+  let nextIndex = 0;
+  const failedUrls = [];
+
+  const updateProgress = () => {
+    const percent = Math.round((completed / assetUrls.length) * 100);
+    assetLoadingProgress.value = percent;
+    assetLoadingCount.textContent = `${completed} / ${assetUrls.length} aset (${percent}%)`;
+    assetLoadingStatus.textContent = 'Memuat dan menyimpan gambar kartu untuk permainan.';
+  };
+
+  const worker = async () => {
+    while (nextIndex < assetUrls.length) {
+      const url = assetUrls[nextIndex++];
+      try {
+        const cached = await cache.match(url);
+        if (!cached) {
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          await cache.put(url, response.clone());
+        }
+      } catch (error) {
+        failedUrls.push(url);
+        console.warn(`Aset tidak berhasil disimpan: ${url}`, error);
+      } finally {
+        completed++;
+        updateProgress();
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(6, assetUrls.length) }, worker));
+  return failedUrls;
+}
+
+async function initializeApp() {
+  assetLoadingRetry.classList.add('hidden');
+  assetLoadingContinue.classList.add('hidden');
+  assetLoadingStatus.textContent = 'Menyiapkan penyimpanan offline...';
+
+  if ('serviceWorker' in navigator) {
+    try {
+      await navigator.serviceWorker.register('/service-worker.js');
+    } catch (error) {
+      console.error('Service worker gagal didaftarkan:', error);
+    }
+  }
+
+  try {
+    const failedUrls = await preloadCardAssets();
+    if (failedUrls.length > 0) {
+      assetLoadingStatus.textContent =
+        `${failedUrls.length} aset belum tersimpan. Game tetap dapat digunakan.`;
+      console.warn(`${failedUrls.length} aset kartu tidak berhasil dipreload.`);
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    }
+    startApplication();
+  } catch (error) {
+    console.error('Preload aset gagal:', error);
+    assetLoadingStatus.textContent = `${error.message} Periksa koneksi, lalu coba lagi.`;
+    assetLoadingRetry.classList.remove('hidden');
+    assetLoadingContinue.classList.remove('hidden');
+  }
+}
+
+assetLoadingRetry.addEventListener('click', initializeApp);
+assetLoadingContinue.addEventListener('click', startApplication);
 
 function enterDuelDisplayMode() {
   const isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
@@ -751,4 +858,4 @@ function renderGameState() {
   }
 }
 
-connectSession();
+initializeApp();

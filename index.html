@@ -8,12 +8,27 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <title>Duel Masters / Kaijudo 3D Online</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+  <div id="asset-loading-screen" class="asset-loading-screen" role="status" aria-live="polite">
+    <div class="asset-loading-card">
+      <img class="asset-loading-logo" src="/icons/icon-512.png" alt="" />
+      <p class="asset-loading-title">Menyiapkan arena duel</p>
+      <p id="asset-loading-status" class="asset-loading-status">Memeriksa aset kartu...</p>
+      <progress id="asset-loading-progress" class="asset-loading-progress" max="100" value="0">0%</progress>
+      <span id="asset-loading-count" class="asset-loading-count">0%</span>
+      <div class="asset-loading-actions">
+        <button id="asset-loading-retry" class="btn btn-primary hidden" type="button">Coba Lagi</button>
+        <button id="asset-loading-continue" class="btn btn-ghost hidden" type="button">Lanjut Tanpa Preload</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 3D Arena Canvas -->
   <div id="arena-container"></div>
 
@@ -208,10 +223,5 @@
   </dialog>
 
   <script type="module" src="/src/main.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js'));
-    }
-  </script>
 </body>
 </html>

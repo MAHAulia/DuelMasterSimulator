@@ -1,5 +1,12 @@
-const CACHE_NAME = 'duel-masters-shell-v2';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE_NAME = 'duel-masters-shell-v3';
+const APP_SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/cards/asset-manifest.json'
+];
 
 function cacheSuccessfulResponse(responsePromise, cacheKey) {
   return responsePromise
