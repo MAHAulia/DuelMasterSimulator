@@ -829,6 +829,22 @@ function handleAttackPlayerClick() {
   updateHighlights();
 }
 
+function setCardActionContent(button, icon, label) {
+  button.classList.add('card-action-btn');
+  button.setAttribute('aria-label', label);
+  button.title = label;
+
+  const iconElement = document.createElement('span');
+  iconElement.className = 'card-action-icon';
+  iconElement.setAttribute('aria-hidden', 'true');
+  iconElement.textContent = icon;
+
+  const labelElement = document.createElement('span');
+  labelElement.className = 'card-action-label';
+  labelElement.textContent = label;
+  button.replaceChildren(iconElement, labelElement);
+}
+
 function renderSelectionActions() {
   if (!selectedCard || !gameState) {
     selectionActions.classList.add('hidden');
@@ -848,9 +864,17 @@ function renderSelectionActions() {
     const isEvolution = isEvolutionCreature(def);
     const requiresEvolution = isEvolution && !def.evolution?.optional;
     const evolutionHosts = isEvolution ? getEvolutionHostUids(def) : [];
-    btnPlay.textContent = requiresEvolution
+    const playLabel = requiresEvolution
       ? `Choose Evolution Host (${def.cost} Mana)`
       : `${def.type === 'creature' ? 'Summon' : def.type === 'tamaseed' ? 'Play' : 'Cast'} (${def.cost} Mana)`;
+    const playIcon = requiresEvolution
+      ? '⬆️'
+      : def.type === 'spell'
+        ? '✨'
+        : def.type === 'tamaseed'
+          ? '◈'
+          : '⚔️';
+    setCardActionContent(btnPlay, playIcon, playLabel);
     btnPlay.disabled = requiresEvolution && evolutionHosts.length === 0;
     btnPlay.addEventListener('click', () => {
       if (requiresEvolution) {
@@ -867,7 +891,7 @@ function renderSelectionActions() {
     if (isEvolution && def.evolution?.optional) {
       const btnEvolve = document.createElement('button');
       btnEvolve.className = 'btn btn-secondary btn-sm';
-      btnEvolve.textContent = `Evolve onto compatible creature (${def.cost} Mana)`;
+      setCardActionContent(btnEvolve, '⬆️', `Evolve onto compatible creature (${def.cost} Mana)`);
       btnEvolve.disabled = evolutionHosts.length === 0;
       btnEvolve.addEventListener('click', () => beginEvolutionSelection(entry));
       selectionButtons.appendChild(btnEvolve);
@@ -876,7 +900,7 @@ function renderSelectionActions() {
     if (!me.chargedManaThisTurn) {
       const btnMana = document.createElement('button');
       btnMana.className = 'btn btn-secondary btn-sm';
-      btnMana.textContent = 'Charge as Mana (1/turn)';
+      setCardActionContent(btnMana, '💎', 'Charge as Mana (1/turn)');
       btnMana.addEventListener('click', () => {
         sendAction('charge_mana', { cardUid: entry.data.uid });
         selectedCard = null;
@@ -889,7 +913,8 @@ function renderSelectionActions() {
     const btnAtkPlayer = document.createElement('button');
     btnAtkPlayer.className = 'btn btn-danger btn-sm';
     const oppShields = gameState.players[1 - gameState.viewerIndex].shields.length;
-    btnAtkPlayer.textContent = oppShields > 0 ? '⚔️ Attack Opponent Shields' : '🏆 Direct Attack (Win!)';
+    const attackLabel = oppShields > 0 ? 'Attack Opponent Shields' : 'Direct Attack (Win!)';
+    setCardActionContent(btnAtkPlayer, oppShields > 0 ? '⚔️' : '🏆', attackLabel);
     btnAtkPlayer.addEventListener('click', handleAttackPlayerClick);
     selectionButtons.appendChild(btnAtkPlayer);
   }
@@ -897,7 +922,7 @@ function renderSelectionActions() {
   if (mode === 'evolve') {
     const cancel = document.createElement('button');
     cancel.className = 'btn btn-secondary btn-sm';
-    cancel.textContent = 'Cancel Evolution';
+    setCardActionContent(cancel, '↩️', 'Cancel Evolution');
     cancel.addEventListener('click', () => {
       selectedCard = { entry, mode: 'hand' };
       renderSelectionActions();
@@ -909,7 +934,7 @@ function renderSelectionActions() {
 
   const btnCancel = document.createElement('button');
   btnCancel.className = 'btn btn-ghost btn-sm';
-  btnCancel.textContent = 'Cancel';
+  setCardActionContent(btnCancel, '✕', 'Cancel');
   btnCancel.addEventListener('click', () => {
     selectedCard = null;
     renderSelectionActions();

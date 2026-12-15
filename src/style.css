@@ -976,6 +976,22 @@ input:focus, select:focus {
   gap: 8px;
 }
 
+.card-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.card-action-icon {
+  flex: 0 0 auto;
+  line-height: 1;
+}
+
+.card-action-label {
+  min-width: 0;
+}
+
 .hud-center-nav {
   position: fixed;
   top: 46.5%;
@@ -1897,5 +1913,142 @@ input:focus, select:focus {
   .hud *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .hud-center-nav {
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    gap: 5px;
+    max-width: calc(100vw - 16px);
+    padding: 4px 8px;
+  }
+
+  .hud-center-nav .turn-badge {
+    max-width: min(170px, 26vw);
+    overflow: hidden;
+    padding: 6px 8px;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hud-center-nav .room-badge {
+    max-width: min(104px, 16vw);
+    overflow: hidden;
+    padding: 5px 6px;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hud-center-nav #btn-end-turn {
+    width: 38px;
+    min-height: 36px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+
+  .hud-center-nav #btn-end-turn::before {
+    content: '⏭';
+    font-size: 16px;
+  }
+
+  .hud-left {
+    width: min(280px, 68vw);
+  }
+
+  .inspector-card {
+    grid-template-columns: 94px minmax(0, 1fr);
+    max-height: min(54dvh, 230px);
+  }
+
+  .inspector-card img {
+    width: 94px !important;
+    height: 132px;
+  }
+
+  .selection-actions {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    max-height: 64px;
+    padding: 6px;
+  }
+
+  .selection-title {
+    display: none;
+  }
+
+  .selection-buttons {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .selection-buttons .btn {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .card-action-icon {
+    font-size: 21px;
+    line-height: 1;
+  }
+
+  .card-action-label {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .hud-center-nav .turn-badge {
+    max-width: 105px;
+  }
+
+  .hud-center-nav .room-badge {
+    max-width: 60px;
+  }
+
+  .hud-center-nav {
+    left: 55%;
+    gap: 3px;
+    padding: 3px 6px;
+  }
+
+  .hud-center-nav #btn-end-turn {
+    width: 34px;
+  }
+
+  .hud-right-stack {
+    width: min(180px, 26vw);
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-center-nav {
+    left: 58%;
+    gap: 2px;
+    padding: 3px 4px;
+  }
+
+  .hud-center-nav .turn-badge {
+    max-width: 75px;
+  }
+
+  .hud-center-nav .room-badge {
+    max-width: 42px;
+  }
+
+  .hud-center-nav #btn-end-turn {
+    width: 30px;
+  }
+
+  .hud-right-stack {
+    width: min(150px, 26vw);
   }
 }
