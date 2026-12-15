@@ -291,6 +291,7 @@ async function handleServerMessage(msg) {
       waitingBanner.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
       hud.classList.remove('hidden');
+      positionLeaveDuelButton();
     } else if (msg.type === 'game_state') {
       gameState = msg.state;
       renderGameState();
@@ -447,7 +448,7 @@ function handleCardClick(entry) {
   const meIdx = gameState.viewerIndex;
   const p = gameState.pending;
 
-  // 0. Handle Mulligan card selection
+  // 0. Handle opening card exchange
   if (gameState.phase === 'MULLIGAN') {
     if (!gameState.mulliganDone?.[meIdx] && entry.isMine && entry.zone === 'hand') {
       if (mulliganSelectedUids.has(entry.data.uid)) {
@@ -596,6 +597,21 @@ function positionSelectionActions() {
 }
 
 window.addEventListener('resize', positionSelectionActions);
+window.addEventListener('resize', positionLeaveDuelButton);
+
+function positionLeaveDuelButton() {
+  if (!duelScene) return;
+  const deckPosition = duelScene.getDeckScreenPosition();
+  const buttonWidth = btnLeaveDuel.offsetWidth;
+  const buttonHeight = btnLeaveDuel.offsetHeight;
+  const left = Math.min(deckPosition.x + 8, window.innerWidth - buttonWidth - 8);
+  const top = Math.max(
+    buttonHeight / 2 + 8,
+    Math.min(deckPosition.y, window.innerHeight - buttonHeight / 2 - 8)
+  );
+  btnLeaveDuel.style.left = `${left}px`;
+  btnLeaveDuel.style.top = `${top}px`;
+}
 
 function updateHighlights() {
   if (!gameState || !duelScene) return;
@@ -657,17 +673,17 @@ function renderGameState() {
   btnEndTurn.disabled =
     gameState.phase !== 'MAIN' || !isMyTurn || !!gameState.pending;
 
-  // Render Mulligan or Pending Prompts
+  // Render opening card exchange or pending prompts
   const p = gameState.pending;
   if (gameState.phase === 'MULLIGAN') {
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
     if (!gameState.mulliganDone?.[meIdx]) {
       const count = mulliganSelectedUids.size;
-      promptText.textContent = `🔄 Mulligan: Click cards in Hand to shuffle back (${count} selected)`;
+      promptText.textContent = `🔄 Tukar Kartu: Pilih kartu di tangan untuk ditukar kembali (${count} dipilih)`;
       const btnSubmit = document.createElement('button');
       btnSubmit.className = 'btn btn-primary btn-sm';
-      btnSubmit.textContent = count > 0 ? `Shuffle & Redraw (${count})` : 'Keep Hand';
+      btnSubmit.textContent = count > 0 ? `Tukar & Ambil Lagi (${count})` : 'Simpan Kartu';
       btnSubmit.addEventListener('click', () => {
         const uids = [...mulliganSelectedUids];
         mulliganSelectedUids.clear();
@@ -675,7 +691,7 @@ function renderGameState() {
       });
       promptActions.appendChild(btnSubmit);
     } else {
-      promptText.textContent = `Waiting for ${opp.name} to finish Mulligan...`;
+      promptText.textContent = `Menunggu ${opp.name} menyelesaikan tukar kartu...`;
     }
   } else if (p && p.player === meIdx) {
     promptBanner.classList.remove('hidden');

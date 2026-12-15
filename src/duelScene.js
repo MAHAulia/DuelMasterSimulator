@@ -35,6 +35,7 @@ export class DuelScene {
     this._hoverRaycastDirty = true;
 
     this.cardMeshes = new Map(); // uid -> { mesh, targetPos, targetQuat, targetScale, data, zone, isMine }
+    this.flyingCards = [];
     this.deckStacks = { me: null, opp: null };
     this.vfxRings = [];
     this.hoveredUid = null;
@@ -437,12 +438,67 @@ export class DuelScene {
     return mesh;
   }
 
+  _getDeckPosition(isMine) {
+    const deck = isMine ? this.deckStacks.me : this.deckStacks.opp;
+    return new THREE.Vector3(
+      deck.position.x,
+      deck.position.y + 0.21 * deck.scale.y + 0.04,
+      deck.position.z
+    );
+  }
+
+  _queueCardToDeck(uid, entry) {
+    this.cardMeshes.delete(uid);
+    this.flyingCards.push({
+      mesh: entry.mesh,
+      targetPos: this._getDeckPosition(entry.isMine),
+      targetQuat: new THREE.Quaternion(),
+      targetScale: new THREE.Vector3(0.15, 0.15, 0.15),
+      startPos: entry.mesh.position.clone(),
+      startQuat: entry.mesh.quaternion.clone(),
+      startScale: entry.mesh.scale.clone(),
+      elapsed: 0,
+      delay: this.flyingCards.length * 0.1,
+      duration: 0.8
+    });
+  }
+
+  _startCardMotion(entry, duration, delay = 0) {
+    entry.motion = {
+      startPos: entry.mesh.position.clone(),
+      startQuat: entry.mesh.quaternion.clone(),
+      startScale: entry.mesh.scale.clone(),
+      elapsed: 0,
+      delay,
+      duration
+    };
+  }
+
+  _disposeCardMesh(mesh) {
+    mesh.geometry.dispose();
+    for (const material of mesh.material) material.dispose();
+  }
+
   _updateCardTextureIfRevealed(entry, cardData) {
     if (!cardData.hidden && entry.wasHidden) {
       entry.mesh.material[2].map = getCardFrontTexture(cardData.cardId);
       entry.mesh.material[2].needsUpdate = true;
       entry.wasHidden = false;
     }
+  }
+
+  getDeckScreenPosition() {
+    const deck = this.deckStacks.me;
+    const point = new THREE.Vector3(
+      deck.position.x + CARD_W * 0.45 + 0.2,
+      deck.position.y + deck.scale.y * 0.21,
+      deck.position.z
+    ).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + ((point.x + 1) * rect.width) / 2,
+      y: rect.top + ((1 - point.y) * rect.height) / 2
+    };
   }
 
   getCardScreenBounds(uid) {
@@ -492,6 +548,8 @@ export class DuelScene {
     this.deckStacks.opp.visible = opp.deckCount > 0;
     this.deckStacks.opp.scale.y = Math.max(0.15, opp.deckCount / 30);
 
+    let mulliganPlayer = null;
+
     // Handle lastEvent VFX
     if (state.lastEvent && state.lastEvent.id !== this._lastEventId) {
       this._lastEventId = state.lastEvent.id;
@@ -504,16 +562,30 @@ export class DuelScene {
         const def = CARDS[ev.cardId];
         const col = def ? CIVILIZATIONS[def.civ].glow : 0x38bdf8;
         this.spawnVfxRing(0, z, col);
+      } else if (ev.type === 'mulligan') {
+        mulliganPlayer = ev.player;
+        for (const uid of ev.returnedUids) {
+          const entry = this.cardMeshes.get(uid);
+          if (entry) this._queueCardToDeck(uid, entry);
+        }
       }
     }
 
     const activeUids = new Set();
+    let handArrivalIndex = 0;
 
     const placeCard = (cardData, zone, isMine, pos, euler, scale = 1) => {
       activeUids.add(cardData.uid);
       let entry = this.cardMeshes.get(cardData.uid);
+      let startsAtDeck = false;
+      let movedFromShieldToHand = false;
       if (!entry) {
         const mesh = this._createCardMesh(cardData);
+        if (zone === 'hand') {
+          mesh.position.copy(this._getDeckPosition(isMine));
+          mesh.scale.setScalar(0.9);
+          startsAtDeck = true;
+        }
         entry = {
           mesh,
           wasHidden: !!cardData.hidden,
@@ -522,10 +594,13 @@ export class DuelScene {
           targetScale: new THREE.Vector3(1, 1, 1),
           data: cardData,
           zone,
-          isMine
+          isMine,
+          waitingForMulligan:
+            zone === 'hand' && mulliganPlayer !== null && isMine === (mulliganPlayer === meIdx)
         };
         this.cardMeshes.set(cardData.uid, entry);
       } else {
+        movedFromShieldToHand = entry.zone === 'shields' && zone === 'hand';
         this._updateCardTextureIfRevealed(entry, cardData);
         entry.data = cardData;
         entry.zone = zone;
@@ -535,6 +610,13 @@ export class DuelScene {
       entry.targetPos.copy(pos);
       entry.targetQuat.setFromEuler(euler);
       entry.targetScale.setScalar(scale);
+      if (startsAtDeck) {
+        this._startCardMotion(entry, 0.9, handArrivalIndex * 0.12);
+        handArrivalIndex++;
+      } else if (movedFromShieldToHand) {
+        this._startCardMotion(entry, 0.85, handArrivalIndex * 0.08);
+        handArrivalIndex++;
+      }
     };
 
     const layoutRow = (cards, z, y, isMine, zone, opts = {}) => {
@@ -595,7 +677,7 @@ export class DuelScene {
     for (const [uid, entry] of this.cardMeshes.entries()) {
       if (!activeUids.has(uid)) {
         this.scene.remove(entry.mesh);
-        entry.mesh.geometry.dispose();
+        this._disposeCardMesh(entry.mesh);
         this.cardMeshes.delete(uid);
       }
     }
@@ -625,12 +707,18 @@ export class DuelScene {
     let cardsMoving = false;
 
     for (const [uid, entry] of this.cardMeshes.entries()) {
+      if (entry.waitingForMulligan) {
+        if (this.flyingCards.length > 0) continue;
+        entry.waitingForMulligan = false;
+      }
+
       const isDragged =
         this.dragState &&
         this.dragState.mode === 'hand' &&
         this.dragState.isDragging &&
         this.dragState.uid === uid;
       if (isDragged) {
+        entry.motion = null;
         entry.mesh.material[2].emissive.setHex(this.dragState.dropZone === 'mana' ? 0x22c55e : 0x38bdf8);
         entry.mesh.material[2].emissiveIntensity = 0.4;
         entry.mesh.position.lerp(this.dragWorldPos, dragLerpSpeed);
@@ -675,16 +763,52 @@ export class DuelScene {
         entry.mesh.material[2].emissiveIntensity = 0;
       }
 
-      if (
-        entry.mesh.position.distanceToSquared(target) > 0.00001 ||
-        Math.abs(entry.mesh.quaternion.dot(entry.targetQuat)) < 0.99999 ||
-        entry.mesh.scale.distanceToSquared(scaleTarget) > 0.00001
-      ) {
-        cardsMoving = true;
+      if (entry.motion) {
+        const motion = entry.motion;
+        if (motion.delay > 0) {
+          motion.delay = Math.max(0, motion.delay - dt);
+          cardsMoving = true;
+          continue;
+        }
+        motion.elapsed = Math.min(motion.duration, motion.elapsed + dt);
+        const progress = motion.elapsed / motion.duration;
+        const eased = progress * progress * (3 - 2 * progress);
+        entry.mesh.position.lerpVectors(motion.startPos, target, eased);
+        entry.mesh.quaternion.slerpQuaternions(motion.startQuat, entry.targetQuat, eased);
+        entry.mesh.scale.lerpVectors(motion.startScale, scaleTarget, eased);
+        if (progress === 1) entry.motion = null;
+        else cardsMoving = true;
+      } else {
+        if (
+          entry.mesh.position.distanceToSquared(target) > 0.00001 ||
+          Math.abs(entry.mesh.quaternion.dot(entry.targetQuat)) < 0.99999 ||
+          entry.mesh.scale.distanceToSquared(scaleTarget) > 0.00001
+        ) {
+          cardsMoving = true;
+        }
+        entry.mesh.position.lerp(target, lerpSpeed);
+        entry.mesh.quaternion.slerp(entry.targetQuat, lerpSpeed);
+        entry.mesh.scale.lerp(scaleTarget, lerpSpeed);
       }
-      entry.mesh.position.lerp(target, lerpSpeed);
-      entry.mesh.quaternion.slerp(entry.targetQuat, lerpSpeed);
-      entry.mesh.scale.lerp(scaleTarget, lerpSpeed);
+    }
+
+    for (let i = this.flyingCards.length - 1; i >= 0; i--) {
+      const flight = this.flyingCards[i];
+      if (flight.delay > 0) {
+        flight.delay = Math.max(0, flight.delay - dt);
+        continue;
+      }
+      flight.elapsed = Math.min(flight.duration, flight.elapsed + dt);
+      const progress = flight.elapsed / flight.duration;
+      const eased = progress * progress * (3 - 2 * progress);
+      flight.mesh.position.lerpVectors(flight.startPos, flight.targetPos, eased);
+      flight.mesh.quaternion.slerpQuaternions(flight.startQuat, flight.targetQuat, eased);
+      flight.mesh.scale.lerpVectors(flight.startScale, flight.targetScale, eased);
+      if (progress === 1) {
+        this.scene.remove(flight.mesh);
+        this._disposeCardMesh(flight.mesh);
+        this.flyingCards.splice(i, 1);
+      }
     }
 
     if (this._hoverRaycastDirty) {

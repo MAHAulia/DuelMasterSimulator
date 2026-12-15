@@ -1,5 +1,17 @@
-const CACHE_NAME = 'duel-masters-shell-v1';
+const CACHE_NAME = 'duel-masters-shell-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+
+function cacheSuccessfulResponse(responsePromise, cacheKey) {
+  return responsePromise
+    .then((response) => {
+      if (!response.ok) return;
+      const responseCopy = response.clone();
+      return caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, responseCopy));
+    }, () => undefined)
+    .catch((error) => {
+      console.error('Failed to cache response:', error);
+    });
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
@@ -22,22 +34,15 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).then((response) => {
-        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put('/', response.clone()));
-        return response;
-      }).catch(async () => (await caches.match('/')) || Response.error())
-    );
+    const network = fetch(request);
+    event.waitUntil(cacheSuccessfulResponse(network, '/'));
+    event.respondWith(network.catch(async () => (await caches.match('/')) || Response.error()));
     return;
   }
 
+  const network = fetch(request);
+  event.waitUntil(cacheSuccessfulResponse(network, request));
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request).then((response) => {
-        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
-        return response;
-      });
-      return cached || network;
-    })
+    caches.match(request).then((cached) => cached || network)
   );
 });

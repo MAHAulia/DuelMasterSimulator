@@ -60,24 +60,22 @@ export class DuelGame {
       };
     });
 
-    this.addLog(`Duel started! Choose cards to shuffle back (Mulligan), or keep your hand.`);
+    this.addLog('Duel dimulai! Pilih kartu untuk ditukar, atau simpan kartu awal.');
   }
 
   submitMulligan(playerIdx, cardUids = []) {
     if (this.phase !== 'MULLIGAN') {
-      return { error: 'Mulligan phase is already over.' };
+      return { error: 'Tahap tukar kartu sudah berakhir.' };
     }
     if (this.mulliganDone[playerIdx]) {
-      return { error: 'You already completed your mulligan.' };
+      return { error: 'Kamu sudah menyelesaikan tukar kartu.' };
     }
     const p = this.players[playerIdx];
     const uniqueUids = [...new Set(Array.isArray(cardUids) ? cardUids : [])];
-    const toReturn = [];
 
     for (const uid of uniqueUids) {
       const idx = p.hand.findIndex((c) => c.uid === uid);
       if (idx === -1) return { error: 'Selected card is not in your hand.' };
-      toReturn.push(idx);
     }
 
     if (uniqueUids.length > 0) {
@@ -93,7 +91,7 @@ export class DuelGame {
       p.hand = kept;
       p.deck = shuffle(p.deck);
       this.drawCards(playerIdx, uniqueUids.length);
-      this.addLog(`${p.name} shuffled ${uniqueUids.length} card(s) back and drew ${uniqueUids.length}.`);
+      this.addLog(`${p.name} menukar ${uniqueUids.length} kartu dan mengambil ${uniqueUids.length} kartu baru.`);
     } else {
       this.addLog(`${p.name} kept their opening hand.`);
     }
@@ -101,8 +99,11 @@ export class DuelGame {
     this.mulliganDone[playerIdx] = true;
     if (this.mulliganDone[0] && this.mulliganDone[1]) {
       this.phase = 'MAIN';
-      this.addLog(`Mulligan complete! ${this.players[0].name} goes first (first-turn draw skipped).`);
+      this.addLog(`Tahap tukar kartu selesai! ${this.players[0].name} bermain pertama (tanpa mengambil kartu pada giliran pertama).`);
       this.emitEvent('turn_start', { player: 0, turn: 1 });
+    }
+    if (uniqueUids.length > 0) {
+      this.emitEvent('mulligan', { player: playerIdx, returnedUids: uniqueUids });
     }
     return { ok: true };
   }

@@ -534,6 +534,17 @@ input:focus, select:focus {
   z-index: 12;
 }
 
+.deck-leave-button {
+  position: fixed;
+  z-index: 12;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.deck-leave-button:hover:not(:disabled) {
+  transform: translateY(calc(-50% - 1px));
+}
+
 .hud-right-stack {
   position: fixed;
   right: 16px;
@@ -1066,6 +1077,18 @@ input:focus, select:focus {
     font-size: 11px;
   }
 
+  .hud-center-nav .btn,
+  .deck-leave-button,
+  .selection-buttons .btn,
+  .prompt-actions .btn {
+    min-height: 36px;
+  }
+
+  .deck-leave-button {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
   .hud-bottom-right {
     right: 8px;
     bottom: 8px;
@@ -1181,5 +1204,159 @@ input:focus, select:focus {
     width: 100%;
     padding: 8px 9px;
     font-size: 12px;
+  }
+}
+
+.hud {
+  --panel-bg: rgba(5, 14, 32, 0.88);
+  --panel-border: rgba(72, 196, 255, 0.3);
+}
+
+.hud .player-pill,
+.hud-center-nav,
+.inspector-card,
+.selection-actions,
+.hud-right,
+.controls-hint {
+  background: linear-gradient(135deg, rgba(11, 29, 52, 0.94), rgba(4, 12, 28, 0.9));
+  border-color: rgba(72, 196, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(206, 244, 255, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.38),
+    0 0 18px rgba(14, 165, 233, 0.08);
+}
+
+.hud .player-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px 13px 5px 13px;
+}
+
+.hud .player-pill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  width: 42px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent-cyan), transparent);
+  pointer-events: none;
+}
+
+.hud .p-name {
+  color: #e6f7ff;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.hud .p-stats {
+  color: #b7cde0;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-center-nav {
+  border-radius: 9px;
+  padding: 6px 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(206, 244, 255, 0.1),
+    0 12px 34px rgba(0, 0, 0, 0.5),
+    0 0 24px rgba(14, 165, 233, 0.14);
+}
+
+.turn-badge {
+  background: linear-gradient(135deg, rgba(8, 41, 65, 0.96), rgba(5, 19, 38, 0.96));
+  border-color: rgba(56, 189, 248, 0.75);
+  border-radius: 6px;
+  box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.1);
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+}
+
+.turn-badge.opp-turn {
+  background: linear-gradient(135deg, rgba(64, 37, 10, 0.92), rgba(28, 18, 12, 0.96));
+  border-color: rgba(245, 158, 11, 0.72);
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+}
+
+.room-badge {
+  border-color: rgba(148, 193, 218, 0.25);
+  background: rgba(3, 11, 25, 0.72);
+  letter-spacing: 0.06em;
+}
+
+.prompt-banner {
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  background: linear-gradient(110deg, rgba(44, 31, 8, 0.97), rgba(22, 20, 20, 0.96));
+  color: #ffe4a3;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 239, 190, 0.12),
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 0 22px rgba(245, 158, 11, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.inspector-card,
+.selection-actions {
+  border-radius: 5px 14px 5px 14px;
+}
+
+.hud-right {
+  border-radius: 5px 14px 5px 14px;
+}
+
+.log-header {
+  color: #a9d8f1;
+}
+
+.log-turn {
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+}
+
+.controls-hint {
+  border-radius: 5px 11px 5px 11px;
+}
+
+.hud .btn-primary {
+  border: 1px solid rgba(125, 211, 252, 0.38);
+  background: linear-gradient(135deg, #0879aa, #1649a0 58%, #3726a0);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 4px 16px rgba(14, 116, 188, 0.26);
+}
+
+.hud .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+
+.hud .btn-ghost {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(135deg, rgba(31, 48, 69, 0.92), rgba(12, 22, 39, 0.94));
+  color: #d7e8f4;
+}
+
+.hud .btn-danger {
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.18);
+}
+
+.hud button:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+}
+
+.modal-dialog {
+  background: linear-gradient(145deg, rgba(13, 31, 54, 0.98), rgba(4, 10, 24, 0.98));
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 248, 255, 0.1),
+    0 24px 70px rgba(0, 0, 0, 0.78),
+    0 0 32px rgba(14, 165, 233, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud *,
+  .hud *::before,
+  .hud *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
