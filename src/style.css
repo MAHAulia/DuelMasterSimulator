@@ -490,6 +490,13 @@ input:focus, select:focus {
 }
 
 .selection-actions {
+  position: fixed;
+  z-index: 30;
+  width: min(260px, calc(100vw - 24px));
+  max-height: 42vh;
+  overflow: auto;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
   background: var(--panel-bg);
   backdrop-filter: blur(8px);
   border: 1px solid var(--accent-cyan);
@@ -983,7 +990,94 @@ input:focus, select:focus {
   }
 }
 
-@media (max-width: 720px) {
+.rotate-screen-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 7, 18, 0.96);
+  text-align: center;
+}
+
+.rotate-screen-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 320px;
+}
+
+.rotate-screen-icon {
+  color: var(--accent-cyan);
+  font-size: 56px;
+  line-height: 1;
+}
+
+.rotate-screen-card strong {
+  font-size: 21px;
+}
+
+.rotate-screen-card span {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  html, body {
+    height: 100dvh;
+  }
+
+  .hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .hud-top .player-pill {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .hud-top .p-name,
+  .hud-top .p-stats {
+    font-size: 11px;
+  }
+
+  .hud-right-stack {
+    top: 8px;
+    right: 8px;
+    width: min(220px, 30vw);
+  }
+
+  .controls-hint {
+    display: none;
+  }
+
+  .hud-center-nav {
+    gap: 5px;
+    padding: 4px 8px;
+  }
+
+  .hud-center-nav .btn {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .hud-bottom-right {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .hud-bottom-right .player-pill {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
   .hud-left {
     left: 8px;
     top: 58px;

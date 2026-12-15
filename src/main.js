@@ -26,6 +26,8 @@ const turnBadge = document.getElementById('turn-badge');
 const roomBadge = document.getElementById('room-badge');
 const btnEndTurn = document.getElementById('btn-end-turn');
 const btnLeaveDuel = document.getElementById('btn-leave-duel');
+const rotateScreenHint = document.getElementById('rotate-screen-hint');
+const btnFullscreenDuel = document.getElementById('btn-fullscreen-duel');
 
 const promptBanner = document.getElementById('prompt-banner');
 const promptText = document.getElementById('prompt-text');
@@ -121,6 +123,31 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
 }
+
+function enterDuelDisplayMode() {
+  const isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+  if (!isMobile) return;
+
+  const lockLandscape = () => {
+    screen.orientation?.lock?.('landscape').catch(() => {});
+  };
+  let fullscreenRequest = Promise.resolve();
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    fullscreenRequest = document.documentElement.requestFullscreen().catch(() => {});
+  }
+  lockLandscape();
+  fullscreenRequest.then(lockLandscape);
+}
+
+function updateRotateScreenHint() {
+  const isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+  const isPortrait = window.innerHeight > window.innerWidth;
+  rotateScreenHint.classList.toggle('hidden', !(gameState && isMobile && isPortrait));
+}
+
+btnFullscreenDuel.addEventListener('click', enterDuelDisplayMode);
+window.addEventListener('resize', updateRotateScreenHint);
+window.addEventListener('orientationchange', updateRotateScreenHint);
 
 let installPromptEvent = null;
 const isInstalledApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -283,11 +310,13 @@ async function sendAction(type, payload = {}) {
 function returnToLobby() {
   if (gameOverDialog.open) gameOverDialog.close();
   gameState = null;
+  updateRotateScreenHint();
   selectedCard = null;
   duelScene.setSelection(null, [], false);
   hud.classList.add('hidden');
   waitingBanner.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   sendAction('leave_room');
 }
 
@@ -307,6 +336,7 @@ btnOpenDeckBuilder.addEventListener('click', () => {
 
 // Lobby Events
 btnPlayBot.addEventListener('click', () => {
+  enterDuelDisplayMode();
   sendAction('play_bot', {
     name: playerNameInput.value.trim() || 'Duelist',
     ...getSelectedDeckPayload()
@@ -314,6 +344,7 @@ btnPlayBot.addEventListener('click', () => {
 });
 
 btnCreateRoom.addEventListener('click', () => {
+  enterDuelDisplayMode();
   sendAction('create_room', {
     name: playerNameInput.value.trim() || 'Player 1',
     ...getSelectedDeckPayload()
@@ -323,6 +354,7 @@ btnCreateRoom.addEventListener('click', () => {
 btnJoinRoom.addEventListener('click', () => {
   const code = roomCodeInput.value.trim().toUpperCase();
   if (!code) return showToast('Enter a room code.');
+  enterDuelDisplayMode();
   sendAction('join_room', {
     roomId: code,
     name: playerNameInput.value.trim() || 'Player 2',
@@ -333,6 +365,7 @@ btnJoinRoom.addEventListener('click', () => {
 btnRefreshRooms.addEventListener('click', () => sendAction('list_rooms'));
 btnCancelRoom.addEventListener('click', () => {
   waitingBanner.classList.add('hidden');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   sendAction('leave_room');
 });
 btnLeaveDuel.addEventListener('click', returnToLobby);
@@ -362,6 +395,7 @@ function renderOpenRooms(rooms) {
     btn.className = 'btn btn-accent btn-sm';
     btn.textContent = 'Join';
     btn.addEventListener('click', () => {
+      enterDuelDisplayMode();
       sendAction('join_room', {
         roomId: r.roomId,
         name: playerNameInput.value.trim() || 'Player 2',
@@ -540,7 +574,7 @@ function renderSelectionActions() {
 }
 
 function positionSelectionActions() {
-  if (!selectedCard || window.innerWidth > 720) return;
+  if (!selectedCard) return;
   const bounds = duelScene.getCardScreenBounds(selectedCard.entry.data.uid);
   if (!bounds) return;
 
@@ -586,6 +620,7 @@ function updateHighlights() {
 
 function renderGameState() {
   if (!gameState) return;
+  updateRotateScreenHint();
   duelScene.updateState(gameState);
 
   const meIdx = gameState.viewerIndex;
