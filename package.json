@@ -1,7 +1,7 @@
 {
   "name": "duel-master-kaijudo-3d",
   "version": "1.0.0",
-  "description": "Online 3D Duel Masters / Kaijudo Trading Card Game built with Three.js and WebSockets",
+  "description": "Online 3D Duel Masters / Kaijudo Trading Card Game with HTTP-based multiplayer",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
@@ -12,8 +12,7 @@
   },
   "dependencies": {
     "express": "^4.21.2",
-    "three": "^0.170.0",
-    "ws": "^8.18.0"
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

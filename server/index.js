@@ -1,6 +1,6 @@
 import express from 'express';
 import { createServer } from 'http';
-import { WebSocketServer } from 'ws';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,11 +20,8 @@ function sanitizeCustomDeck(cards) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3001;
-const WS_ENABLED = process.env.WS_ENABLED !== 'false';
-
 const app = express();
 const server = createServer(app);
-const wss = WS_ENABLED ? new WebSocketServer({ server, path: '/ws' }) : null;
 
 // On-demand caching proxy for all 2,636 card images from img.duelmasters.us
 const cardCacheDir = path.join(__dirname, '..', 'public', 'cards', 'by-id');
@@ -55,6 +52,46 @@ const distDir = path.join(__dirname, '..', 'dist');
 app.use(express.static(distDir));
 
 const rooms = new Map(); // roomId -> { id, sockets: [ws0, ws1], playersMeta: [m0, m1], game: DuelGame|null, botTimer: null }
+const clients = new Set();
+const httpClients = new Map();
+
+app.post('/api/session', (req, res) => {
+  const id = crypto.randomUUID();
+  const client = { id, roomId: null, playerIndex: null, readyState: 1, messages: [], lastSeen: Date.now() };
+  client.send = (data) => client.messages.push(JSON.parse(data));
+  clients.add(client);
+  httpClients.set(id, client);
+  broadcastRoomList();
+  res.json({ clientId: id });
+});
+
+app.get('/api/events/:clientId', (req, res) => {
+  const client = httpClients.get(req.params.clientId);
+  if (!client) return res.status(404).json({ error: 'Session expired' });
+  client.lastSeen = Date.now();
+  const messages = client.messages.splice(0);
+  res.json({ messages });
+});
+
+app.post('/api/message/:clientId', express.json(), (req, res) => {
+  const client = httpClients.get(req.params.clientId);
+  if (!client) return res.status(404).json({ error: 'Session expired' });
+  client.lastSeen = Date.now();
+  handleMessage(client, req.body || {});
+  res.status(204).end();
+});
+
+setInterval(() => {
+  const cutoff = Date.now() - 120_000;
+  for (const [id, client] of httpClients) {
+    if (client.lastSeen < cutoff) {
+      cleanupSocket(client);
+      clients.delete(client);
+      httpClients.delete(id);
+      broadcastRoomList();
+    }
+  }
+}, 30_000).unref();
 
 function makeRoomId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -80,7 +117,7 @@ function broadcastRoomList() {
       });
     }
   }
-  for (const client of wss.clients) {
+  for (const client of clients) {
     if (!client.roomId) {
       send(client, 'room_list', { rooms: openRooms });
     }
@@ -116,21 +153,7 @@ function scheduleBotIfNeeded(room) {
   }
 }
 
-if (wss) wss.on('connection', (ws) => {
-  ws.roomId = null;
-  ws.playerIndex = null;
-
-  // Send initial open rooms list
-  broadcastRoomList();
-
-  ws.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
-
+function handleMessage(ws, msg) {
     const { type } = msg;
 
     if (type === 'list_rooms') {
@@ -250,13 +273,7 @@ if (wss) wss.on('connection', (ws) => {
     } else {
       broadcastGameState(room);
     }
-  });
-
-  ws.on('close', () => {
-    cleanupSocket(ws);
-    broadcastRoomList();
-  });
-});
+}
 
 function cleanupSocket(ws) {
   if (!ws.roomId) return;
@@ -278,5 +295,5 @@ function cleanupSocket(ws) {
 
 server.listen(PORT, () => {
   console.log(`Duel Master Kaijudo 3D Server listening on http://localhost:${PORT}`);
-  console.log(`WebSocket server ${WS_ENABLED ? 'enabled' : 'disabled'} (set WS_ENABLED=false to disable)`);
+  console.log('Game sessions use HTTP polling.');
 });

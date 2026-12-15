@@ -107,7 +107,7 @@ deckSelect.addEventListener('change', updateDeckDesc);
 populateDeckSelect();
 
 // State
-let ws = null;
+let clientId = null;
 let gameState = null;
 let selectedCard = null; // { entry, mode: 'hand' | 'attack' }
 let mulliganSelectedUids = new Set();
@@ -150,9 +150,9 @@ const duelScene = new DuelScene(document.getElementById('arena-container'), {
     renderSelectionActions();
     updateHighlights();
     if (zone === 'mana') {
-      wsSend('charge_mana', { cardUid: entry.data.uid });
+      sendAction('charge_mana', { cardUid: entry.data.uid });
     } else if (zone === 'battle') {
-      wsSend('play_card', { cardUid: entry.data.uid });
+      sendAction('play_card', { cardUid: entry.data.uid });
     }
   },
   onDragAttackChange: (target, attackerEntry) => {
@@ -179,7 +179,7 @@ const duelScene = new DuelScene(document.getElementById('arena-container'), {
     selectedCard = null;
     renderSelectionActions();
     updateHighlights();
-    wsSend('declare_attack', {
+    sendAction('declare_attack', {
       attackerUid: attackerEntry.data.uid,
       targetType,
       targetUid
@@ -187,16 +187,29 @@ const duelScene = new DuelScene(document.getElementById('arena-container'), {
   }
 });
 
-function connectWS() {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
+function connectSession() {
+  (async () => {
+    try {
+      const response = await fetch('/api/session', { method: 'POST' });
+      if (!response.ok) throw new Error('Could not start game session');
+      ({ clientId } = await response.json());
+      sendAction('list_rooms');
+      while (clientId) {
+        const events = await fetch(`/api/events/${clientId}`);
+        if (!events.ok) throw new Error('Game session expired');
+        const { messages = [] } = await events.json();
+        messages.forEach(handleServerMessage);
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    } catch (error) {
+      console.error(error);
+      clientId = null;
+      setTimeout(connectSession, 2000);
+    }
+  })();
+}
 
-  ws.addEventListener('open', () => {
-    wsSend('list_rooms');
-  });
-
-  ws.addEventListener('message', (ev) => {
-    const msg = JSON.parse(ev.data);
+function handleServerMessage(msg) {
     if (msg.type === 'room_list') {
       renderOpenRooms(msg.rooms);
     } else if (msg.type === 'room_created') {
@@ -216,16 +229,19 @@ function connectWS() {
       showToast(msg.message);
       returnToLobby();
     }
-  });
-
-  ws.addEventListener('close', () => {
-    setTimeout(connectWS, 2000);
-  });
 }
 
-function wsSend(type, payload = {}) {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type, ...payload }));
+async function sendAction(type, payload = {}) {
+  if (!clientId) return;
+  try {
+    const response = await fetch(`/api/message/${clientId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, ...payload })
+    });
+    if (!response.ok) throw new Error('Could not send game action');
+  } catch (error) {
+    console.error(error);
   }
 }
 
@@ -237,7 +253,7 @@ function returnToLobby() {
   hud.classList.add('hidden');
   waitingBanner.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
-  wsSend('leave_room');
+  sendAction('leave_room');
 }
 
 // Initialize Deck Builder
@@ -256,14 +272,14 @@ btnOpenDeckBuilder.addEventListener('click', () => {
 
 // Lobby Events
 btnPlayBot.addEventListener('click', () => {
-  wsSend('play_bot', {
+  sendAction('play_bot', {
     name: playerNameInput.value.trim() || 'Duelist',
     ...getSelectedDeckPayload()
   });
 });
 
 btnCreateRoom.addEventListener('click', () => {
-  wsSend('create_room', {
+  sendAction('create_room', {
     name: playerNameInput.value.trim() || 'Player 1',
     ...getSelectedDeckPayload()
   });
@@ -272,24 +288,24 @@ btnCreateRoom.addEventListener('click', () => {
 btnJoinRoom.addEventListener('click', () => {
   const code = roomCodeInput.value.trim().toUpperCase();
   if (!code) return showToast('Enter a room code.');
-  wsSend('join_room', {
+  sendAction('join_room', {
     roomId: code,
     name: playerNameInput.value.trim() || 'Player 2',
     ...getSelectedDeckPayload()
   });
 });
 
-btnRefreshRooms.addEventListener('click', () => wsSend('list_rooms'));
+btnRefreshRooms.addEventListener('click', () => sendAction('list_rooms'));
 btnCancelRoom.addEventListener('click', () => {
   waitingBanner.classList.add('hidden');
-  wsSend('leave_room');
+  sendAction('leave_room');
 });
 btnLeaveDuel.addEventListener('click', returnToLobby);
 btnGameOverLobby.addEventListener('click', returnToLobby);
 
 btnEndTurn.addEventListener('click', () => {
   selectedCard = null;
-  wsSend('end_turn');
+  sendAction('end_turn');
 });
 
 function renderOpenRooms(rooms) {
@@ -311,7 +327,7 @@ function renderOpenRooms(rooms) {
     btn.className = 'btn btn-accent btn-sm';
     btn.textContent = 'Join';
     btn.addEventListener('click', () => {
-      wsSend('join_room', {
+      sendAction('join_room', {
         roomId: r.roomId,
         name: playerNameInput.value.trim() || 'Player 2',
         ...getSelectedDeckPayload()
@@ -369,7 +385,7 @@ function handleCardClick(entry) {
   if (p && p.player === meIdx && p.type === 'SELECT_TARGET') {
     const valid = p.validTargets.some((t) => t.uid === entry.data.uid);
     if (valid) {
-      wsSend('resolve_target', { targetUid: entry.data.uid });
+      sendAction('resolve_target', { targetUid: entry.data.uid });
       return;
     }
   }
@@ -377,7 +393,7 @@ function handleCardClick(entry) {
   // 2. Handle Pending Blocker Selection
   if (p && p.player === meIdx && p.type === 'BLOCKER_CHOICE') {
     if (p.validBlockers.includes(entry.data.uid)) {
-      wsSend('resolve_blocker', { blockerUid: entry.data.uid });
+      sendAction('resolve_blocker', { blockerUid: entry.data.uid });
       return;
     }
   }
@@ -386,7 +402,7 @@ function handleCardClick(entry) {
 
   // 3. If we already selected an attacker, check if clicking a tapped enemy creature
   if (selectedCard && selectedCard.mode === 'attack' && !entry.isMine && entry.zone === 'battle' && entry.data.tapped) {
-    wsSend('declare_attack', {
+    sendAction('declare_attack', {
       attackerUid: selectedCard.entry.data.uid,
       targetType: 'creature',
       targetUid: entry.data.uid
@@ -421,7 +437,7 @@ function handleCardClick(entry) {
 
 function handleAttackPlayerClick() {
   if (!selectedCard || selectedCard.mode !== 'attack') return;
-  wsSend('declare_attack', {
+  sendAction('declare_attack', {
     attackerUid: selectedCard.entry.data.uid,
     targetType: 'player'
   });
@@ -448,7 +464,7 @@ function renderSelectionActions() {
     btnPlay.className = 'btn btn-primary btn-sm';
     btnPlay.textContent = `${def.type === 'creature' ? 'Summon' : 'Cast'} (${def.cost} Mana)`;
     btnPlay.addEventListener('click', () => {
-      wsSend('play_card', { cardUid: entry.data.uid });
+      sendAction('play_card', { cardUid: entry.data.uid });
       selectedCard = null;
       renderSelectionActions();
       updateHighlights();
@@ -460,7 +476,7 @@ function renderSelectionActions() {
       btnMana.className = 'btn btn-secondary btn-sm';
       btnMana.textContent = 'Charge as Mana (1/turn)';
       btnMana.addEventListener('click', () => {
-        wsSend('charge_mana', { cardUid: entry.data.uid });
+        sendAction('charge_mana', { cardUid: entry.data.uid });
         selectedCard = null;
         renderSelectionActions();
         updateHighlights();
@@ -560,7 +576,7 @@ function renderGameState() {
       btnSubmit.addEventListener('click', () => {
         const uids = [...mulliganSelectedUids];
         mulliganSelectedUids.clear();
-        wsSend('submit_mulligan', { cardUids: uids });
+        sendAction('submit_mulligan', { cardUids: uids });
       });
       promptActions.appendChild(btnSubmit);
     } else {
@@ -578,20 +594,20 @@ function renderGameState() {
       btnPass.className = 'btn btn-ghost btn-sm';
       btnPass.style.background = '#0f172a';
       btnPass.textContent = 'Do Not Block';
-      btnPass.addEventListener('click', () => wsSend('resolve_blocker', { blockerUid: null }));
+      btnPass.addEventListener('click', () => sendAction('resolve_blocker', { blockerUid: null }));
       promptActions.appendChild(btnPass);
     } else if (p.type === 'SHIELD_TRIGGER') {
       promptText.textContent = `SHIELD TRIGGER! Cast/Summon ${p.card.def.name} for FREE?`;
       const btnCast = document.createElement('button');
       btnCast.className = 'btn btn-primary btn-sm';
       btnCast.textContent = 'Use Trigger!';
-      btnCast.addEventListener('click', () => wsSend('resolve_shield_trigger', { useTrigger: true }));
+      btnCast.addEventListener('click', () => sendAction('resolve_shield_trigger', { useTrigger: true }));
 
       const btnSkip = document.createElement('button');
       btnSkip.className = 'btn btn-ghost btn-sm';
       btnSkip.style.background = '#0f172a';
       btnSkip.textContent = 'Add to Hand';
-      btnSkip.addEventListener('click', () => wsSend('resolve_shield_trigger', { useTrigger: false }));
+      btnSkip.addEventListener('click', () => sendAction('resolve_shield_trigger', { useTrigger: false }));
       promptActions.append(btnCast, btnSkip);
     }
   } else if (p && p.player !== meIdx) {
@@ -624,4 +640,4 @@ function renderGameState() {
   }
 }
 
-connectWS();
+connectSession();
