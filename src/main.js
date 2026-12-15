@@ -46,6 +46,8 @@ btnToggleLog.addEventListener('click', () => {
   logChevron.textContent = collapsed ? '▶' : '▼';
 });
 const toastEl = document.getElementById('toast');
+const btnInstallApp = document.getElementById('btn-install-app');
+const installAppHelp = document.getElementById('install-app-help');
 const gameOverDialog = document.getElementById('gameover-dialog');
 const gameOverTitle = document.getElementById('gameover-title');
 const gameOverReason = document.getElementById('gameover-reason');
@@ -119,6 +121,39 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
 }
+
+let installPromptEvent = null;
+const isInstalledApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (isInstalledApp) btnInstallApp.classList.add('hidden');
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+});
+
+window.addEventListener('appinstalled', () => {
+  installPromptEvent = null;
+  btnInstallApp.classList.add('hidden');
+  installAppHelp.classList.add('hidden');
+});
+
+btnInstallApp.addEventListener('click', async () => {
+  installAppHelp.classList.add('hidden');
+  if (installPromptEvent) {
+    installPromptEvent.prompt();
+    const { outcome } = await installPromptEvent.userChoice;
+    installPromptEvent = null;
+    if (outcome === 'accepted') btnInstallApp.classList.add('hidden');
+    return;
+  }
+
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  installAppHelp.textContent = isIOS
+    ? 'To install: tap Share in Safari, then choose “Add to Home Screen”.'
+    : 'To install: open your browser menu and choose “Install app” or “Add to Home screen”.';
+  installAppHelp.classList.remove('hidden');
+});
 
 // Initialize 3D Arena
 const duelScene = new DuelScene(document.getElementById('arena-container'), {
