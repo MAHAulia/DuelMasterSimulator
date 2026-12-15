@@ -20,10 +20,11 @@ function sanitizeCustomDeck(cards) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3001;
+const WS_ENABLED = process.env.WS_ENABLED !== 'false';
 
 const app = express();
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = WS_ENABLED ? new WebSocketServer({ server, path: '/ws' }) : null;
 
 // On-demand caching proxy for all 2,636 card images from img.duelmasters.us
 const cardCacheDir = path.join(__dirname, '..', 'public', 'cards', 'by-id');
@@ -115,7 +116,7 @@ function scheduleBotIfNeeded(room) {
   }
 }
 
-wss.on('connection', (ws) => {
+if (wss) wss.on('connection', (ws) => {
   ws.roomId = null;
   ws.playerIndex = null;
 
@@ -277,4 +278,5 @@ function cleanupSocket(ws) {
 
 server.listen(PORT, () => {
   console.log(`Duel Master Kaijudo 3D Server listening on http://localhost:${PORT}`);
+  console.log(`WebSocket server ${WS_ENABLED ? 'enabled' : 'disabled'} (set WS_ENABLED=false to disable)`);
 });
