@@ -150,6 +150,8 @@ let clientId = null;
 let gameState = null;
 let selectedCard = null; // { entry, mode: 'hand' | 'attack' }
 let selectedShieldUids = [];
+let shieldSelectionSubmitted = false;
+let queuedAttackShieldUid = null;
 let selectedShieldTriggerUids = [];
 let selectionPendingId = null;
 let tutorialActive = false;
@@ -443,6 +445,8 @@ async function handleServerMessage(msg) {
       await ensureDuelScene();
       duelScene.setPaused(false);
       selectedShieldUids = [];
+      shieldSelectionSubmitted = false;
+      queuedAttackShieldUid = null;
       selectedShieldTriggerUids = [];
       selectionPendingId = null;
       clearTimeout(startingRevealTimer);
@@ -464,12 +468,35 @@ async function handleServerMessage(msg) {
           : null;
       if (nextSelectionId !== selectionPendingId) {
         selectedShieldUids = [];
+        shieldSelectionSubmitted = false;
         selectedShieldTriggerUids = [];
         selectionPendingId = nextSelectionId;
       }
+      if (pending?.type === 'SHIELD_SELECTION' && pending.player === gameState.viewerIndex) {
+        if (queuedAttackShieldUid && pending.validShieldUids.includes(queuedAttackShieldUid)) {
+          selectedShieldUids = [queuedAttackShieldUid];
+        }
+        queuedAttackShieldUid = null;
+      } else if (pending?.type !== 'BLOCKER_CHOICE') {
+        queuedAttackShieldUid = null;
+      }
       updateTutorialProgress(gameState);
       renderGameState();
+      if (
+        pending?.type === 'SHIELD_SELECTION' &&
+        pending.player === gameState.viewerIndex &&
+        !shieldSelectionSubmitted &&
+        selectedShieldUids.length === pending.breakCount
+      ) {
+        submitShieldSelection(pending);
+      }
     } else if (msg.type === 'error') {
+      queuedAttackShieldUid = null;
+      if (gameState?.pending?.type === 'SHIELD_SELECTION') {
+        selectedShieldUids = [];
+        shieldSelectionSubmitted = false;
+        updateHighlights();
+      }
       showToast(msg.message);
     } else if (msg.type === 'opponent_left') {
       showToast(msg.message);
@@ -478,7 +505,7 @@ async function handleServerMessage(msg) {
 }
 
 async function sendAction(type, payload = {}) {
-  if (!clientId) return;
+  if (!clientId) return false;
   try {
     const response = await fetch(`/api/message/${clientId}`, {
       method: 'POST',
@@ -486,8 +513,10 @@ async function sendAction(type, payload = {}) {
       body: JSON.stringify({ type, ...payload })
     });
     if (!response.ok) throw new Error('Could not send game action');
+    return true;
   } catch (error) {
     console.error(error);
+    return false;
   }
 }
 
@@ -696,6 +725,7 @@ function handleCardClick(entry) {
   const p = gameState.pending;
 
   if (p && p.player === meIdx && p.type === 'SHIELD_SELECTION') {
+    if (shieldSelectionSubmitted) return;
     if (p.validShieldUids.includes(entry.data.uid) && entry.zone === 'shields') {
       const selectedIndex = selectedShieldUids.indexOf(entry.data.uid);
       if (selectedIndex === -1 && selectedShieldUids.length < p.breakCount) {
@@ -703,7 +733,10 @@ function handleCardClick(entry) {
       } else if (selectedIndex !== -1) {
         selectedShieldUids.splice(selectedIndex, 1);
       }
-      renderGameState();
+      updateHighlights();
+      if (selectedShieldUids.length === p.breakCount) {
+        submitShieldSelection(p);
+      }
     }
     return;
   }
@@ -778,6 +811,29 @@ function handleCardClick(entry) {
     selectedCard &&
     selectedCard.mode === 'attack' &&
     !entry.isMine &&
+    entry.zone === 'shields'
+  ) {
+    const attackShieldUid = entry.data.uid;
+    queuedAttackShieldUid = attackShieldUid;
+    const attackerUid = selectedCard.entry.data.uid;
+    selectedCard = null;
+    renderSelectionActions();
+    updateHighlights();
+    sendAction('declare_attack', {
+      attackerUid,
+      targetType: 'player'
+    }).then((sent) => {
+      if (sent || queuedAttackShieldUid !== attackShieldUid) return;
+      queuedAttackShieldUid = null;
+      showToast('Serangan gagal dikirim. Coba pilih shield lagi.');
+    });
+    return;
+  }
+
+  if (
+    selectedCard &&
+    selectedCard.mode === 'attack' &&
+    !entry.isMine &&
     entry.zone === 'battle' &&
     entry.data.tapped &&
     CARDS[entry.data.cardId]?.type === 'creature'
@@ -827,6 +883,18 @@ function handleAttackPlayerClick() {
   selectedCard = null;
   renderSelectionActions();
   updateHighlights();
+}
+
+function submitShieldSelection(pending) {
+  shieldSelectionSubmitted = true;
+  const shieldUids = [...selectedShieldUids];
+  sendAction('resolve_shield_selection', { shieldUids }).then((sent) => {
+    if (sent || gameState?.pending?.id !== pending.id) return;
+    selectedShieldUids = [];
+    shieldSelectionSubmitted = false;
+    updateHighlights();
+    showToast('Pilihan shield gagal dikirim. Coba pilih lagi.');
+  });
 }
 
 function setCardActionContent(button, icon, label) {
@@ -993,7 +1061,7 @@ function updateHighlights() {
       return;
     }
     if (p.type === 'SHIELD_SELECTION') {
-      duelScene.setSelection(null, p.validShieldUids, false);
+      duelScene.setSelection(null, p.validShieldUids, false, selectedShieldUids);
       return;
     }
     if (p.type === 'SHIELD_TRIGGER_ORDER') {
@@ -1008,7 +1076,11 @@ function updateHighlights() {
 
   if (selectedCard && selectedCard.mode === 'attack') {
     const tappedEnemyUids = opp.battle.filter((c) => c.tapped).map((c) => c.uid);
-    duelScene.setSelection(selectedCard.entry.data.uid, tappedEnemyUids, true);
+    const attackTargetUids = [
+      ...tappedEnemyUids,
+      ...opp.shields.map((shield) => shield.uid)
+    ];
+    duelScene.setSelection(selectedCard.entry.data.uid, attackTargetUids, true);
     return;
   }
 
@@ -1098,7 +1170,7 @@ function renderTutorialGuide() {
       title: isMyTurn ? 'Serang lawan' : 'Tunggu kesempatan menyerang',
       description: isMyTurn
         ? readyCreature
-          ? 'Pilih creature yang siap menyerang, lalu arahkan serangan ke pemain lawan untuk menargetkan shield.'
+          ? 'Pilih creature yang siap menyerang, lalu klik shield lawan atau creature lawan yang tapped. Jika shield habis, arahkan serangan langsung ke pemain.'
           : 'Creature yang baru dimainkan biasanya belum bisa menyerang pada giliran ini. Akhiri giliran; creature yang bertahan akan siap pada giliran berikutnya.'
         : 'Serangan hanya bisa dilakukan pada giliran pemiliknya. Creature yang baru dipanggil biasanya menunggu satu giliran.'
     },
@@ -1106,7 +1178,7 @@ function renderTutorialGuide() {
       title: 'Shield dan S-Trigger',
       description:
         pending?.type === 'SHIELD_SELECTION' && pending.player === meIdx
-          ? `Pilih ${pending.breakCount} shield lawan yang disorot, lalu konfirmasi. Shield yang di-break masuk ke tangan.`
+          ? `Pilih ${pending.breakCount} shield lawan yang disorot langsung di arena. Serangan diproses otomatis setelah semuanya dipilih.`
           : pending?.type === 'SHIELD_TRIGGER_ORDER' && pending.player === meIdx
             ? 'Pilih S-Trigger dari kartu yang baru didapat dan susun urutannya. Kartu yang tidak dipilih tetap di tangan.'
             : 'Shield yang di-break masuk ke tangan sebelum S-Trigger dideklarasikan. S-Trigger dapat digunakan gratis; ikuti prompt yang muncul.'
@@ -1341,6 +1413,10 @@ function renderGameState() {
     promptBanner.classList.add('hidden');
     promptActions.innerHTML = '';
     renderStartingFlow();
+  } else if (p?.type === 'SHIELD_SELECTION') {
+    startingScreen.classList.add('hidden');
+    promptBanner.classList.add('hidden');
+    promptActions.innerHTML = '';
   } else if (p && p.player === meIdx) {
     startingScreen.classList.add('hidden');
     promptBanner.classList.remove('hidden');
@@ -1372,16 +1448,6 @@ function renderGameState() {
         sendAction('resolve_revolution_change', { cardUid: null })
       );
       promptActions.appendChild(btnPass);
-    } else if (p.type === 'SHIELD_SELECTION') {
-      promptText.textContent = `Pilih ${p.breakCount} shield untuk di-break (${selectedShieldUids.length}/${p.breakCount}).`;
-      const btnConfirm = document.createElement('button');
-      btnConfirm.className = 'btn btn-primary btn-sm';
-      btnConfirm.textContent = 'Konfirmasi Shield';
-      btnConfirm.disabled = selectedShieldUids.length !== p.breakCount;
-      btnConfirm.addEventListener('click', () =>
-        sendAction('resolve_shield_selection', { shieldUids: [...selectedShieldUids] })
-      );
-      promptActions.appendChild(btnConfirm);
     } else if (p.type === 'SHIELD_TRIGGER_ORDER') {
       promptText.textContent = `Klik S-Trigger yang ingin digunakan sesuai urutan (${selectedShieldTriggerUids.length} dipilih). Yang tidak dipilih masuk ke tangan.`;
       const btnConfirm = document.createElement('button');

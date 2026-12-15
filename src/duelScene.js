@@ -40,6 +40,7 @@ export class DuelScene {
     this.vfxRings = [];
     this.hoveredUid = null;
     this.selectedUid = null;
+    this.selectedUids = new Set();
     this.highlightedUids = new Set();
     this.state = null;
 
@@ -535,8 +536,9 @@ export class DuelScene {
     return { x: (minX + maxX) / 2, top: minY };
   }
 
-  setSelection(selectedUid, highlightedUids = [], showAttackPad = false) {
+  setSelection(selectedUid, highlightedUids = [], showAttackPad = false, selectedUids = []) {
     this.selectedUid = selectedUid;
+    this.selectedUids = new Set(selectedUids);
     this.highlightedUids = new Set(highlightedUids);
     this.oppAttackPad.material.opacity = showAttackPad ? 0.75 : 0.0;
   }
@@ -735,7 +737,7 @@ export class DuelScene {
       const scaleTarget = this._tempScale.copy(entry.targetScale);
 
       const isHovered = uid === this.hoveredUid;
-      const isSelected = uid === this.selectedUid;
+      const isSelected = uid === this.selectedUid || this.selectedUids.has(uid);
       const isHighlighted = this.highlightedUids.has(uid);
 
       if (isHovered && entry.zone === 'hand' && entry.isMine) {
