@@ -1,0 +1,160 @@
+const jokerRace = 'Jokers';
+
+export const META_CARDS = {
+  meta_jojojo_jokers: {
+    id: 'meta_jojojo_jokers',
+    name: 'Jojoojo Joker’s',
+    civ: [],
+    type: 'spell',
+    cost: 1,
+    power: 0,
+    race: jokerRace,
+    keywords: [],
+    effect: { type: 'searchTop', count: 4, add: 1, race: jokerRace, cardType: 'creature' },
+    text: 'Simulator effect: search the top four cards for a Joker creature.'
+  },
+  meta_dr_fujiyama: {
+    id: 'meta_dr_fujiyama',
+    name: 'Dr. Fujiyama-pping',
+    civ: ['water'],
+    type: 'creature',
+    cost: 5,
+    power: 6000,
+    race: jokerRace,
+    keywords: ['blocker', 'doubleBreaker'],
+    effect: { type: 'searchTop', count: 3, add: 'all', race: jokerRace },
+    text: 'Simulator effect: blocker, double breaker, and Joker card recovery.'
+  },
+  meta_niya_niyah: {
+    id: 'meta_niya_niyah',
+    name: 'Niya-niYAH',
+    civ: ['light'],
+    type: 'creature',
+    cost: 6,
+    power: 3000,
+    race: jokerRace,
+    keywords: ['shieldTrigger'],
+    effect: { type: 'tapAllEnemy' },
+    text: 'Simulator effect: shield trigger; taps all opposing creatures.'
+  },
+  meta_brand: {
+    id: 'meta_brand',
+    name: '“↑↑” Brand',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 7,
+    power: 9000,
+    race: 'Beat Joker',
+    keywords: ['speedAttacker', 'doubleBreaker'],
+    alternateCost: { reduction: 4 },
+    endTurnRecycle: true,
+    text: 'Simulator effect: speed attacker, double breaker, reduced-cost summon that returns at turn end.'
+  },
+  meta_king_slotton: {
+    id: 'meta_king_slotton',
+    name: 'King the Slotton 7',
+    civ: [],
+    type: 'creature',
+    cost: 7,
+    power: 7777,
+    race: jokerRace,
+    keywords: ['doubleBreaker'],
+    text: 'Joker creature with double breaker. Its top-deck summon ability is not simulated.'
+  },
+  meta_jogimegagon: {
+    id: 'meta_jogimegagon',
+    name: 'Jogimegagon & Melabeat',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 7,
+    power: 10000,
+    race: jokerRace,
+    keywords: ['speedAttacker', 'doubleBreaker'],
+    alternateCost: { reduction: 3, requiredJokers: 4 },
+    effect: { type: 'searchTop', count: 4, add: 1, race: jokerRace },
+    text: 'Simulator effect: reduced-cost summon, speed attacker, double breaker, and Joker card recovery.'
+  },
+  meta_melaventure: {
+    id: 'meta_melaventure',
+    name: 'Melaventure the Johnny',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 7,
+    power: 10000,
+    race: jokerRace,
+    keywords: ['doubleBreaker'],
+    text: 'Evolution creature. Its multi-summon ability is not simulated.'
+  },
+  meta_jogiragon_journey: {
+    id: 'meta_jogiragon_journey',
+    name: 'Jogiragon & Johnny: J’s Journey',
+    civ: [],
+    type: 'creature',
+    cost: 8,
+    power: 10000,
+    race: jokerRace,
+    keywords: ['doubleBreaker'],
+    revolutionChange: { minimumCost: 5, race: jokerRace },
+    effect: { type: 'draw', count: 1 },
+    text: 'Simulator effect: Revolution Change from a cost-five-or-higher Joker attacker; draws one card on entry.'
+  },
+  meta_moujakinka: {
+    id: 'meta_moujakinka',
+    name: 'Moujakinka, Dream King',
+    civ: ['water', 'darkness', 'fire'],
+    type: 'creature',
+    cost: 8,
+    power: 11000,
+    race: jokerRace,
+    keywords: ['speedAttacker', 'blocker', 'doubleBreaker'],
+    text: 'Dream creature with speed attacker, blocker, and double breaker. Other abilities are not simulated.'
+  },
+  meta_iron_manhattan: {
+    id: 'meta_iron_manhattan',
+    name: 'Iron Manhattan',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 9,
+    power: 8000,
+    race: jokerRace,
+    keywords: ['speedAttacker', 'doubleBreaker'],
+    alternateCost: { reduction: 2 },
+    endTurnRecycle: true,
+    text: 'Simulator effect: reduced-cost summon, speed attacker, double breaker, and returns at turn end.'
+  },
+  meta_magnee_scrapper: {
+    id: 'meta_magnee_scrapper',
+    name: 'Magnee / Jolly the Scrapper',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 5,
+    power: 5000,
+    race: 'Dispecter/Beat Joker',
+    keywords: [],
+    text: 'Creature side is playable. Its paired spell and protection abilities are not simulated.'
+  },
+  meta_chicken_odotta: {
+    id: 'meta_chicken_odotta',
+    name: 'Chicken Odotta',
+    civ: ['fire'],
+    type: 'creature',
+    cost: 3,
+    power: 3000,
+    race: jokerRace,
+    keywords: [],
+    alternateCost: { reduction: 1 },
+    endTurnRecycle: true,
+    text: 'Simulator effect: reduced-cost summon that returns at turn end.'
+  },
+  meta_perfect_jokers: {
+    id: 'meta_perfect_jokers',
+    name: 'Perfect Jokers',
+    civ: [],
+    type: 'spell',
+    cost: 4,
+    power: 0,
+    race: jokerRace,
+    keywords: [],
+    text: 'Joker spell. Its selectable multi-mode ability is not simulated.'
+  }
+};

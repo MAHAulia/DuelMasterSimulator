@@ -1,11 +1,14 @@
 import {
   CARDS,
   CIVILIZATIONS,
+  canEvolveOnto,
   DECK_PRESETS,
   getCardCivilizations,
   isEvolutionCreature
 } from '../shared/cards.js';
 import { DeckBuilder, loadCustomDecks } from './deckBuilder.js';
+import jankenCardSheetUrl from '../Neon Janken Card Trio.png';
+import turnOrderCardSheetUrl from '../Futuristic First Player Selection Cards.png';
 
 // DOM Elements
 const lobbyOverlay = document.getElementById('lobby-overlay');
@@ -38,6 +41,11 @@ const btnFullscreenDuel = document.getElementById('btn-fullscreen-duel');
 const promptBanner = document.getElementById('prompt-banner');
 const promptText = document.getElementById('prompt-text');
 const promptActions = document.getElementById('prompt-actions');
+const startingScreen = document.getElementById('starting-screen');
+const startingTitle = document.getElementById('starting-title');
+const startingStatus = document.getElementById('starting-status');
+const startingCards = document.getElementById('starting-cards');
+const startingResult = document.getElementById('starting-result');
 const tutorialGuide = document.getElementById('tutorial-guide');
 const tutorialProgressFill = document.getElementById('tutorial-progress-fill');
 const tutorialStepCount = document.getElementById('tutorial-step-count');
@@ -95,15 +103,22 @@ function populateDeckSelect(selectId = null) {
     deckSelect.appendChild(grp);
   }
 
-  const presetGrp = document.createElement('optgroup');
-  presetGrp.label = 'Starter Decks';
-  Object.values(DECK_PRESETS).forEach((d) => {
-    const opt = document.createElement('option');
-    opt.value = d.id;
-    opt.textContent = d.name;
-    presetGrp.appendChild(opt);
-  });
-  deckSelect.appendChild(presetGrp);
+  const presets = Object.values(DECK_PRESETS);
+  for (const [label, decks] of [
+    ['Meta Decks • OCG Jepang', presets.filter((deck) => deck.category === 'meta')],
+    ['Starter Decks', presets.filter((deck) => deck.category !== 'meta')]
+  ]) {
+    if (decks.length === 0) continue;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    decks.forEach((deck) => {
+      const option = document.createElement('option');
+      option.value = deck.id;
+      option.textContent = deck.name;
+      group.appendChild(option);
+    });
+    deckSelect.appendChild(group);
+  }
 
   if (prev && [...deckSelect.options].some((o) => o.value === prev)) {
     deckSelect.value = prev;
@@ -142,6 +157,10 @@ let tutorialHidden = false;
 let tutorialProgress = 0;
 let tutorialLastEventId = null;
 let toastTimer = null;
+let startingRevealTimer = null;
+let startingRevealKey = null;
+let selectedStartingChoice = null;
+let selectedStartingAttempt = null;
 
 function showToast(msg) {
   toastEl.textContent = msg;
@@ -178,10 +197,13 @@ async function preloadCardAssets() {
     manifestResponse = cachedManifest;
   }
 
-  const assetUrls = await manifestResponse.json();
-  if (!Array.isArray(assetUrls) || assetUrls.length === 0) {
+  const cardAssetUrls = await manifestResponse.json();
+  if (!Array.isArray(cardAssetUrls) || cardAssetUrls.length === 0) {
     throw new Error('Daftar aset kartu kosong atau formatnya tidak valid.');
   }
+  const assetUrls = [
+    ...new Set([...cardAssetUrls, jankenCardSheetUrl, turnOrderCardSheetUrl])
+  ];
 
   let completed = 0;
   let nextIndex = 0;
@@ -191,7 +213,7 @@ async function preloadCardAssets() {
     const percent = Math.round((completed / assetUrls.length) * 100);
     assetLoadingProgress.value = percent;
     assetLoadingCount.textContent = `${completed} / ${assetUrls.length} aset (${percent}%)`;
-    assetLoadingStatus.textContent = 'Memuat dan menyimpan gambar kartu untuk permainan.';
+    assetLoadingStatus.textContent = 'Memuat gambar kartu dan kartu pemilihan giliran.';
   };
 
   const worker = async () => {
@@ -335,7 +357,7 @@ async function ensureDuelScene() {
       if (zone === 'mana') {
         promptText.textContent = `💎 Drop to Charge "${def.name}" as Mana`;
       } else if (zone === 'battle') {
-        const actionLabel = def.type === 'creature' ? 'Summon' : 'Cast';
+        const actionLabel = def.type === 'creature' ? 'Summon' : def.type === 'tamaseed' ? 'Play' : 'Cast';
         promptText.textContent = `⚔️ Drop to ${actionLabel} "${def.name}" (Cost ${def.cost})`;
       }
     },
@@ -347,7 +369,7 @@ async function ensureDuelScene() {
         sendAction('charge_mana', { cardUid: entry.data.uid });
       } else if (zone === 'battle') {
         const def = CARDS[entry.data.cardId];
-        if (isEvolutionCreature(def)) {
+        if (isEvolutionCreature(def) && !def.evolution?.optional) {
           beginEvolutionSelection(entry);
         } else {
           sendAction('play_card', { cardUid: entry.data.uid });
@@ -423,6 +445,11 @@ async function handleServerMessage(msg) {
       selectedShieldUids = [];
       selectedShieldTriggerUids = [];
       selectionPendingId = null;
+      clearTimeout(startingRevealTimer);
+      startingRevealTimer = null;
+      startingRevealKey = null;
+      selectedStartingChoice = null;
+      selectedStartingAttempt = null;
       waitingBanner.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
       hud.classList.remove('hidden');
@@ -626,7 +653,7 @@ function renderInspector(entry) {
       <span class="insp-cost" style="border-color:${civ.color}">${def.cost}</span>
     </div>
     <div class="insp-meta" style="color:${civ.accent}">${civLabel} • ${def.race}</div>
-    ${def.type === 'creature' ? `<div class="insp-power">⚡ Power: ${def.power}${def.powerAttacker ? ` (+${def.powerAttacker} attacking)` : ''}</div>` : ''}
+    ${def.type === 'creature' ? `<div class="insp-power">⚡ Power: ${def.power + (entry.data.temporaryPowerBonus || 0)}${def.powerAttacker ? ` (+${def.powerAttacker} attacking)` : ''}</div>` : ''}
     ${entry.data.evolutionStackSize ? `<div class="insp-meta">Evolution stack: ${entry.data.evolutionStackSize + 1} cards</div>` : ''}
     <div class="insp-text">${def.text}</div>
   `;
@@ -636,14 +663,21 @@ function getEvolutionHostUids(evolutionDef) {
   const me = gameState?.players[gameState.viewerIndex];
   if (!me || !evolutionDef) return [];
   return me.battle
-    .filter((creature) => CARDS[creature.cardId]?.race === evolutionDef.race)
+    .filter(
+      (creature) =>
+        canEvolveOnto(evolutionDef, CARDS[creature.cardId])
+    )
     .map((creature) => creature.uid);
 }
 
 function beginEvolutionSelection(entry) {
   const evolutionDef = CARDS[entry.data.cardId];
   if (getEvolutionHostUids(evolutionDef).length === 0) {
-    showToast(`Kamu membutuhkan creature ras ${evolutionDef.race} di arena.`);
+    const civilizations = evolutionDef.evolution?.civilizations;
+    const requirement = civilizations
+      ? `creature dengan civilization ${civilizations.join('/ ')}`
+      : `creature ras ${evolutionDef.race}`;
+    showToast(`Kamu membutuhkan ${requirement} di arena.`);
     return;
   }
   selectedCard = { entry, mode: 'evolve' };
@@ -651,7 +685,9 @@ function beginEvolutionSelection(entry) {
   updateHighlights();
   promptBanner.classList.remove('hidden');
   promptActions.innerHTML = '';
-  promptText.textContent = `Pilih ${evolutionDef.race} milikmu di arena sebagai inang evolusi.`;
+  promptText.textContent = evolutionDef.evolution?.civilizations
+    ? `Pilih creature dengan civilization ${evolutionDef.evolution.civilizations.join('/ ')} sebagai inang G-NEO.`
+    : `Pilih ${evolutionDef.race} milikmu di arena sebagai inang evolusi.`;
 }
 
 function handleCardClick(entry) {
@@ -685,6 +721,13 @@ function handleCardClick(entry) {
     return;
   }
 
+  if (p && p.player === meIdx && p.type === 'REVOLUTION_CHANGE') {
+    if (entry.isMine && entry.zone === 'hand' && p.validCardUids.includes(entry.data.uid)) {
+      sendAction('resolve_revolution_change', { cardUid: entry.data.uid });
+    }
+    return;
+  }
+
   // 1. Handle Pending Target Selection
   if (p && p.player === meIdx && p.type === 'SELECT_TARGET') {
     const valid = p.validTargets.some((t) => t.uid === entry.data.uid);
@@ -714,8 +757,9 @@ function handleCardClick(entry) {
   if (selectedCard?.mode === 'evolve') {
     if (entry.isMine && entry.zone === 'battle') {
       const evolutionDef = CARDS[selectedCard.entry.data.cardId];
-      if (CARDS[entry.data.cardId]?.race !== evolutionDef.race) {
-        showToast(`Pilih creature dengan ras ${evolutionDef.race}.`);
+      const hostDef = CARDS[entry.data.cardId];
+      if (!canEvolveOnto(evolutionDef, hostDef)) {
+        showToast('Pilih creature yang memenuhi syarat evolusi kartu.');
         return;
       }
       sendAction('play_card', {
@@ -730,7 +774,14 @@ function handleCardClick(entry) {
   }
 
   // 3. If we already selected an attacker, check if clicking a tapped enemy creature
-  if (selectedCard && selectedCard.mode === 'attack' && !entry.isMine && entry.zone === 'battle' && entry.data.tapped) {
+  if (
+    selectedCard &&
+    selectedCard.mode === 'attack' &&
+    !entry.isMine &&
+    entry.zone === 'battle' &&
+    entry.data.tapped &&
+    CARDS[entry.data.cardId]?.type === 'creature'
+  ) {
     sendAction('declare_attack', {
       attackerUid: selectedCard.entry.data.uid,
       targetType: 'creature',
@@ -751,6 +802,9 @@ function handleCardClick(entry) {
 
   // 5. Selecting our own ready creature in Battle Zone to Attack
   if (entry.isMine && entry.zone === 'battle') {
+    if (CARDS[entry.data.cardId]?.type !== 'creature') {
+      return showToast('Hanya creature yang dapat menyerang.');
+    }
     if (entry.data.tapped) return showToast('This creature is already tapped.');
     if (entry.data.summoningSickness) return showToast('Summoning sickness: cannot attack this turn.');
     selectedCard = { entry, mode: 'attack' };
@@ -792,13 +846,14 @@ function renderSelectionActions() {
     const btnPlay = document.createElement('button');
     btnPlay.className = 'btn btn-primary btn-sm';
     const isEvolution = isEvolutionCreature(def);
+    const requiresEvolution = isEvolution && !def.evolution?.optional;
     const evolutionHosts = isEvolution ? getEvolutionHostUids(def) : [];
-    btnPlay.textContent = isEvolution
+    btnPlay.textContent = requiresEvolution
       ? `Choose Evolution Host (${def.cost} Mana)`
-      : `${def.type === 'creature' ? 'Summon' : 'Cast'} (${def.cost} Mana)`;
-    btnPlay.disabled = isEvolution && evolutionHosts.length === 0;
+      : `${def.type === 'creature' ? 'Summon' : def.type === 'tamaseed' ? 'Play' : 'Cast'} (${def.cost} Mana)`;
+    btnPlay.disabled = requiresEvolution && evolutionHosts.length === 0;
     btnPlay.addEventListener('click', () => {
-      if (isEvolution) {
+      if (requiresEvolution) {
         beginEvolutionSelection(entry);
       } else {
         sendAction('play_card', { cardUid: entry.data.uid });
@@ -808,6 +863,15 @@ function renderSelectionActions() {
       }
     });
     selectionButtons.appendChild(btnPlay);
+
+    if (isEvolution && def.evolution?.optional) {
+      const btnEvolve = document.createElement('button');
+      btnEvolve.className = 'btn btn-secondary btn-sm';
+      btnEvolve.textContent = `Evolve onto compatible creature (${def.cost} Mana)`;
+      btnEvolve.disabled = evolutionHosts.length === 0;
+      btnEvolve.addEventListener('click', () => beginEvolutionSelection(entry));
+      selectionButtons.appendChild(btnEvolve);
+    }
 
     if (!me.chargedManaThisTurn) {
       const btnMana = document.createElement('button');
@@ -911,6 +975,10 @@ function updateHighlights() {
       duelScene.setSelection(null, p.validTriggerUids, false);
       return;
     }
+    if (p.type === 'REVOLUTION_CHANGE') {
+      duelScene.setSelection(null, p.validCardUids, false);
+      return;
+    }
   }
 
   if (selectedCard && selectedCard.mode === 'attack') {
@@ -933,7 +1001,7 @@ function updateTutorialProgress(state) {
   const meIdx = state.viewerIndex;
   const event = state.lastEvent;
 
-  if (state.phase !== 'STARTING_PLAYER' && tutorialProgress === 0) {
+  if (state.phase === 'MAIN' && tutorialProgress === 0) {
     tutorialProgress = 1;
   }
 
@@ -1052,6 +1120,161 @@ function renderTutorialGuide() {
   );
 }
 
+function makeStartingCard({ className, sheetUrl, position, label, onClick, disabled = false }) {
+  const card = document.createElement(onClick ? 'button' : 'div');
+  card.className = className;
+  if (onClick) {
+    card.type = 'button';
+    card.disabled = disabled;
+    card.setAttribute('aria-label', label);
+    card.addEventListener('click', onClick);
+  }
+
+  const artwork = document.createElement('span');
+  artwork.className = 'starting-card-art';
+  artwork.style.setProperty('--starting-card-sheet', `url("${sheetUrl}")`);
+  artwork.style.setProperty('--starting-card-position', position);
+  artwork.setAttribute('aria-hidden', 'true');
+  card.appendChild(artwork);
+
+  const caption = document.createElement('span');
+  caption.className = 'starting-card-caption';
+  caption.textContent = label;
+  card.appendChild(caption);
+  return card;
+}
+
+function renderStartingFlow() {
+  const phase = gameState.phase;
+  const meIdx = gameState.viewerIndex;
+  const opponent = gameState.players[1 - meIdx];
+  startingScreen.classList.remove('hidden');
+  startingCards.innerHTML = '';
+  startingResult.textContent = '';
+  startingScreen.classList.toggle('starting-screen-reveal', phase === 'STARTING_REVEAL');
+  startingScreen.classList.toggle('starting-screen-order-select', phase === 'STARTING_ORDER_SELECT');
+
+  if (phase === 'STARTING_PLAYER') {
+    if (selectedStartingAttempt !== gameState.startingAttempt) {
+      selectedStartingAttempt = gameState.startingAttempt;
+      selectedStartingChoice = null;
+    }
+    startingTitle.textContent = 'Pilih kartu Janken';
+    startingStatus.textContent = `Ronde ${gameState.startingAttempt}: pilih batu, kertas, atau gunting.`;
+    if (gameState.startingChoiceDone?.[meIdx] || selectedStartingChoice) {
+      const selectedLabel = {
+        rock: 'Batu',
+        paper: 'Kertas',
+        scissors: 'Gunting'
+      }[selectedStartingChoice];
+      startingStatus.textContent = selectedLabel
+        ? `Pilihanmu: ${selectedLabel}. Menunggu ${opponent.name}...`
+        : `Pilihan terkunci. Menunggu ${opponent.name}...`;
+      if (selectedStartingChoice) {
+        const index = { rock: '0%', paper: '50%', scissors: '100%' }[selectedStartingChoice];
+        startingCards.appendChild(
+          makeStartingCard({
+            className: 'starting-card starting-card-selected',
+            sheetUrl: jankenCardSheetUrl,
+            position: index,
+            label: selectedLabel
+          })
+        );
+      }
+      return;
+    }
+
+    for (const [choice, label, position] of [
+      ['rock', 'Batu', '0%'],
+      ['paper', 'Kertas', '50%'],
+      ['scissors', 'Gunting', '100%']
+    ]) {
+      startingCards.appendChild(
+        makeStartingCard({
+          className: 'starting-card starting-card-choice',
+          sheetUrl: jankenCardSheetUrl,
+          position,
+          label,
+          onClick: () => {
+            selectedStartingChoice = choice;
+            selectedStartingAttempt = gameState.startingAttempt;
+            renderStartingFlow();
+            sendAction('choose_starting_player', { choice });
+          }
+        })
+      );
+    }
+    return;
+  }
+
+  if (phase === 'STARTING_REVEAL') {
+    const reveal = gameState.startingReveal;
+    const winnerName = reveal?.winner == null ? null : gameState.players[reveal.winner].name;
+    startingTitle.textContent = 'Hasil Janken';
+    startingStatus.textContent = `Ronde ${reveal?.round ?? gameState.startingAttempt}`;
+    for (const [index, choice] of (reveal?.choices || []).entries()) {
+      const label = { rock: 'Batu', paper: 'Kertas', scissors: 'Gunting' }[choice];
+      const position = { rock: '0%', paper: '50%', scissors: '100%' }[choice];
+      startingCards.appendChild(
+        makeStartingCard({
+          className: `starting-card starting-card-reveal starting-card-player-${index + 1}`,
+          sheetUrl: jankenCardSheetUrl,
+          position,
+          label: `${gameState.players[index].name}: ${label}`
+        })
+      );
+    }
+    startingResult.textContent = winnerName
+      ? `${winnerName} menang!`
+      : 'Seri! Bersiap untuk ronde berikutnya.';
+
+    const revealKey = `${reveal?.round}:${reveal?.choices?.join('-')}`;
+    if (startingRevealKey !== revealKey) {
+      startingRevealKey = revealKey;
+      clearTimeout(startingRevealTimer);
+      startingRevealTimer = setTimeout(() => {
+        startingRevealTimer = null;
+        sendAction('advance_starting_reveal');
+      }, 2800);
+    }
+    return;
+  }
+
+  clearTimeout(startingRevealTimer);
+  startingRevealTimer = null;
+  startingRevealKey = null;
+  selectedStartingChoice = null;
+  const winnerIdx = gameState.startingJankenWinner;
+  const winner = gameState.players[winnerIdx];
+  const isWinner = winnerIdx === meIdx;
+  startingTitle.textContent = 'Pilih urutan bermain';
+  startingStatus.textContent = isWinner
+    ? 'Kamu menang suit. Pilih kapan ingin bermain.'
+    : `${winner.name} menang suit dan sedang memilih urutan bermain.`;
+
+  if (!isWinner) return;
+  for (const [choice, label, position] of [
+    ['first', 'Main pertama', '0%'],
+    ['second', 'Main kedua', '100%']
+  ]) {
+    startingCards.appendChild(
+      makeStartingCard({
+        className: `starting-card starting-card-order starting-card-order-${choice}`,
+        sheetUrl: turnOrderCardSheetUrl,
+        position,
+        label,
+        onClick: () => {
+          startingCards.querySelectorAll('button').forEach((button) => {
+            button.disabled = true;
+          });
+          startingResult.textContent = `Kamu memilih ${label.toLowerCase()}...`;
+          sendAction('choose_starting_order', { choice });
+        }
+      })
+    );
+  }
+}
+
 function renderGameState() {
   if (!gameState || !duelScene) return;
   updateRotateScreenHint();
@@ -1085,24 +1308,16 @@ function renderGameState() {
     gameState.phase !== 'MAIN' || !isMyTurn || !!gameState.pending;
   renderTutorialGuide();
 
-  // Render starting-player selection or pending prompts
+  // Render the Janken reveal and turn-order choice before showing normal duel prompts.
   const p = gameState.pending;
-  if (gameState.phase === 'STARTING_PLAYER') {
-    promptBanner.classList.remove('hidden');
+  if (
+    ['STARTING_PLAYER', 'STARTING_REVEAL', 'STARTING_ORDER_SELECT'].includes(gameState.phase)
+  ) {
+    promptBanner.classList.add('hidden');
     promptActions.innerHTML = '';
-    if (!gameState.startingChoiceDone?.[meIdx]) {
-      promptText.textContent = `Pilih Janken. Pemenangnya bermain pertama; ronde seri akan diulang.`;
-      for (const [choice, label] of [['rock', 'Batu'], ['scissors', 'Gunting'], ['paper', 'Kertas']]) {
-        const button = document.createElement('button');
-        button.className = 'btn btn-primary btn-sm';
-        button.textContent = label;
-        button.addEventListener('click', () => sendAction('choose_starting_player', { choice }));
-        promptActions.appendChild(button);
-      }
-    } else {
-      promptText.textContent = `Menunggu ${opp.name} memilih Janken...`;
-    }
+    renderStartingFlow();
   } else if (p && p.player === meIdx) {
+    startingScreen.classList.add('hidden');
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
 
@@ -1122,6 +1337,15 @@ function renderGameState() {
       btnPass.style.background = '#0f172a';
       btnPass.textContent = 'Jangan Block';
       btnPass.addEventListener('click', () => sendAction('resolve_blocker', { blockerUid: null }));
+      promptActions.appendChild(btnPass);
+    } else if (p.type === 'REVOLUTION_CHANGE') {
+      promptText.textContent = 'Pilih kartu Revolution Change yang disorot di tangan, atau lanjutkan serangan tanpa perubahan.';
+      const btnPass = document.createElement('button');
+      btnPass.className = 'btn btn-ghost btn-sm';
+      btnPass.textContent = 'Lanjutkan Serangan';
+      btnPass.addEventListener('click', () =>
+        sendAction('resolve_revolution_change', { cardUid: null })
+      );
       promptActions.appendChild(btnPass);
     } else if (p.type === 'SHIELD_SELECTION') {
       promptText.textContent = `Pilih ${p.breakCount} shield untuk di-break (${selectedShieldUids.length}/${p.breakCount}).`;
@@ -1144,10 +1368,12 @@ function renderGameState() {
       promptActions.appendChild(btnConfirm);
     }
   } else if (p && p.player !== meIdx) {
+    startingScreen.classList.add('hidden');
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
     promptText.textContent = `Menunggu ${opp.name} merespons...`;
   } else {
+    startingScreen.classList.add('hidden');
     promptBanner.classList.add('hidden');
   }
 

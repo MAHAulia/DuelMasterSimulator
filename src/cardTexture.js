@@ -291,7 +291,7 @@ export function getCardFrontTexture(cardId) {
     ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SPELL', 103, 670);
+    ctx.fillText(def.type === 'tamaseed' ? 'TAMASEED' : 'SPELL', 103, 670);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

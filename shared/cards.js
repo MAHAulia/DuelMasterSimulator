@@ -3,6 +3,8 @@
  * Contains all 2,636 cards imported from https://db.duelmasters.us/search
  */
 import allCards from './allCards.json' with { type: 'json' };
+import { META_CARDS } from './metaCards.js';
+import { ADVANCED_META_CARDS } from './advancedMetaCards.js';
 
 export const CIVILIZATIONS = {
   fire: {
@@ -52,15 +54,28 @@ export const CIVILIZATIONS = {
   }
 };
 
-export const CARDS = allCards;
+export const CARDS = { ...allCards, ...META_CARDS, ...ADVANCED_META_CARDS };
 
 export function isEvolutionCreature(card) {
-  return card?.type === 'creature' && /\bEvolution Creature\b/i.test(card.text || '');
+  return (
+    card?.type === 'creature' &&
+    (card.evolution != null || /\bEvolution Creature\b/i.test(card.text || ''))
+  );
 }
 
 export function getCardCivilizations(card) {
   const civilizations = Array.isArray(card?.civ) ? card.civ : [card?.civ];
   return civilizations.filter((civ) => typeof civ === 'string' && CIVILIZATIONS[civ]);
+}
+
+export function canEvolveOnto(evolutionCard, hostCard) {
+  if (!isEvolutionCreature(evolutionCard) || hostCard?.type !== 'creature') return false;
+  const civilizations = evolutionCard.evolution?.civilizations;
+  if (civilizations) {
+    const hostCivilizations = getCardCivilizations(hostCard);
+    return civilizations.some((civilization) => hostCivilizations.includes(civilization));
+  }
+  return hostCard.race === evolutionCard.race;
 }
 
 export function validateDeck(cardIds) {
@@ -86,6 +101,76 @@ const classicShowcaseIds = Object.values(allCards)
   .map((c) => c.id);
 
 export const DECK_PRESETS = {
+  fire_zero_jokers_2026: {
+    id: 'fire_zero_jokers_2026',
+    name: 'Joker Bara-Nol (OCG Tier 1 • 2026)',
+    category: 'meta',
+    description: 'Deck referensi Fire Zero Joker’s dari meta OCG Original Desember 2026. Data turnamen dijadikan acuan; beberapa efek modern masih belum disimulasikan.',
+    cards: [
+      ...Array(4).fill('meta_jojojo_jokers'),
+      ...Array(4).fill('meta_dr_fujiyama'),
+      ...Array(3).fill('meta_niya_niyah'),
+      ...Array(4).fill('meta_brand'),
+      ...Array(4).fill('meta_king_slotton'),
+      ...Array(4).fill('meta_jogimegagon'),
+      ...Array(4).fill('meta_melaventure'),
+      ...Array(4).fill('meta_jogiragon_journey'),
+      ...Array(2).fill('meta_moujakinka'),
+      'meta_iron_manhattan',
+      ...Array(3).fill('meta_magnee_scrapper'),
+      ...Array(2).fill('meta_chicken_odotta'),
+      'meta_perfect_jokers'
+    ]
+  },
+  light_fire_nature_red_zone_2026: {
+    id: 'light_fire_nature_red_zone_2026',
+    name: 'Light / Fire / Nature Red Zone (Tier 2)',
+    category: 'meta',
+    description: 'Preset 40 kartu dari deck juara TCG PORTAL, 5 Desember 2026. Data meta terakhir diperbarui 14 Desember; beberapa efek kartu modern belum disimulasikan.',
+    source: 'https://tcg-portal.jp/duelmasters/deck-guides/98',
+    cards: [
+      ...Array(4).fill('meta_rz_judgment_kotton'),
+      ...Array(4).fill('meta_rz_dograjapanican'),
+      ...Array(4).fill('meta_rz_humpty_lupia'),
+      ...Array(4).fill('meta_rz_chakra_delfin'),
+      ...Array(4).fill('meta_rz_pp_p'),
+      ...Array(4).fill('meta_rz_pizzastar'),
+      ...Array(4).fill('meta_rz_red_zone'),
+      ...Array(4).fill('meta_rz_asm_radio'),
+      ...Array(3).fill('meta_rz_kangoku'),
+      'meta_rz_magnum',
+      ...Array(2).fill('meta_rz_mixel'),
+      ...Array(2).fill('meta_rz_caddy_beetle')
+    ]
+  },
+  genesis_dragon_loop_2026: {
+    id: 'genesis_dragon_loop_2026',
+    name: 'Genesis Dragon Loop (Light / Water / Nature • Tier 2)',
+    category: 'meta',
+    description: 'Preset 40 kartu dari deck juara TCG PORTAL, 6 Desember 2026. Engine belum menjalankan loop Tamaseed modern secara penuh.',
+    source: 'https://tcg-portal.jp/duelmasters/deck-guides/35',
+    cards: [
+      ...Array(3).fill('meta_genesis_jasmine_tama'),
+      ...Array(2).fill('meta_genesis_strato_bag'),
+      ...Array(4).fill('meta_genesis_magic_array'),
+      'meta_genesis_emerald_sea',
+      'meta_genesis_great_blue',
+      ...Array(3).fill('meta_genesis_trap_jiban'),
+      ...Array(4).fill('meta_genesis_parli_tama'),
+      ...Array(3).fill('meta_genesis_hustle_castle'),
+      ...Array(4).fill('meta_genesis_drache'),
+      'meta_genesis_song',
+      ...Array(2).fill('meta_genesis_yobinion'),
+      ...Array(2).fill('meta_genesis_atlantis'),
+      'meta_genesis_leviya',
+      ...Array(2).fill('meta_genesis_eringi'),
+      ...Array(2).fill('meta_genesis_scorpion'),
+      'meta_genesis_manhattan',
+      ...Array(2).fill('meta_genesis_souzamaru'),
+      'meta_genesis_arcadia_spark',
+      'meta_genesis_dogiragon_reverse'
+    ]
+  },
   fire_darkness: {
     id: 'fire_darkness',
     name: 'Blazing Shadow (Fire / Darkness)',

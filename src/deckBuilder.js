@@ -211,7 +211,7 @@ export class DeckBuilder {
         <img src="${this._getCardImgUrl(c)}" alt="${c.name}" loading="lazy" />
         <div class="db-card-meta">
           <div class="db-card-name" title="${c.name}">${c.name}</div>
-          <div class="db-card-sub">${civs.map((item) => item.symbol).join('')} ${c.cost} • ${c.type === 'creature' ? `${c.power}` : 'Spell'}</div>
+          <div class="db-card-sub">${civs.map((item) => item.symbol).join('')} ${c.cost} • ${c.type === 'creature' ? `${c.power}` : c.type === 'tamaseed' ? 'Tamaseed' : 'Spell'}</div>
         </div>
       `;
       tile.addEventListener('click', () => this._addCard(c.id));

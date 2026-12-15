@@ -35414,5 +35414,862 @@
     "set": "PROMO",
     "keywords": [],
     "text": "PROMO • Creature."
+  },
+  "meta_jojojo_jokers": {
+    "id": "meta_jojojo_jokers",
+    "name": "Jojoojo Joker’s",
+    "civ": [],
+    "type": "spell",
+    "cost": 1,
+    "power": 0,
+    "race": "Jokers",
+    "keywords": [],
+    "effect": {
+      "type": "searchTop",
+      "count": 4,
+      "add": 1,
+      "race": "Jokers",
+      "cardType": "creature"
+    },
+    "text": "Simulator effect: search the top four cards for a Joker creature."
+  },
+  "meta_dr_fujiyama": {
+    "id": "meta_dr_fujiyama",
+    "name": "Dr. Fujiyama-pping",
+    "civ": [
+      "water"
+    ],
+    "type": "creature",
+    "cost": 5,
+    "power": 6000,
+    "race": "Jokers",
+    "keywords": [
+      "blocker",
+      "doubleBreaker"
+    ],
+    "effect": {
+      "type": "searchTop",
+      "count": 3,
+      "add": "all",
+      "race": "Jokers"
+    },
+    "text": "Simulator effect: blocker, double breaker, and Joker card recovery."
+  },
+  "meta_niya_niyah": {
+    "id": "meta_niya_niyah",
+    "name": "Niya-niYAH",
+    "civ": [
+      "light"
+    ],
+    "type": "creature",
+    "cost": 6,
+    "power": 3000,
+    "race": "Jokers",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "effect": {
+      "type": "tapAllEnemy"
+    },
+    "text": "Simulator effect: shield trigger; taps all opposing creatures."
+  },
+  "meta_brand": {
+    "id": "meta_brand",
+    "name": "“↑↑” Brand",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 7,
+    "power": 9000,
+    "race": "Beat Joker",
+    "keywords": [
+      "speedAttacker",
+      "doubleBreaker"
+    ],
+    "alternateCost": {
+      "reduction": 4
+    },
+    "endTurnRecycle": true,
+    "text": "Simulator effect: speed attacker, double breaker, reduced-cost summon that returns at turn end."
+  },
+  "meta_king_slotton": {
+    "id": "meta_king_slotton",
+    "name": "King the Slotton 7",
+    "civ": [],
+    "type": "creature",
+    "cost": 7,
+    "power": 7777,
+    "race": "Jokers",
+    "keywords": [
+      "doubleBreaker"
+    ],
+    "text": "Joker creature with double breaker. Its top-deck summon ability is not simulated."
+  },
+  "meta_jogimegagon": {
+    "id": "meta_jogimegagon",
+    "name": "Jogimegagon & Melabeat",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 7,
+    "power": 10000,
+    "race": "Jokers",
+    "keywords": [
+      "speedAttacker",
+      "doubleBreaker"
+    ],
+    "alternateCost": {
+      "reduction": 3,
+      "requiredJokers": 4
+    },
+    "effect": {
+      "type": "searchTop",
+      "count": 4,
+      "add": 1,
+      "race": "Jokers"
+    },
+    "text": "Simulator effect: reduced-cost summon, speed attacker, double breaker, and Joker card recovery."
+  },
+  "meta_melaventure": {
+    "id": "meta_melaventure",
+    "name": "Melaventure the Johnny",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 7,
+    "power": 10000,
+    "race": "Jokers",
+    "keywords": [
+      "doubleBreaker"
+    ],
+    "text": "Evolution creature. Its multi-summon ability is not simulated."
+  },
+  "meta_jogiragon_journey": {
+    "id": "meta_jogiragon_journey",
+    "name": "Jogiragon & Johnny: J’s Journey",
+    "civ": [],
+    "type": "creature",
+    "cost": 8,
+    "power": 10000,
+    "race": "Jokers",
+    "keywords": [
+      "doubleBreaker"
+    ],
+    "revolutionChange": {
+      "minimumCost": 5,
+      "race": "Jokers"
+    },
+    "effect": {
+      "type": "draw",
+      "count": 1
+    },
+    "text": "Simulator effect: Revolution Change from a cost-five-or-higher Joker attacker; draws one card on entry."
+  },
+  "meta_moujakinka": {
+    "id": "meta_moujakinka",
+    "name": "Moujakinka, Dream King",
+    "civ": [
+      "water",
+      "darkness",
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 8,
+    "power": 11000,
+    "race": "Jokers",
+    "keywords": [
+      "speedAttacker",
+      "blocker",
+      "doubleBreaker"
+    ],
+    "text": "Dream creature with speed attacker, blocker, and double breaker. Other abilities are not simulated."
+  },
+  "meta_iron_manhattan": {
+    "id": "meta_iron_manhattan",
+    "name": "Iron Manhattan",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 9,
+    "power": 8000,
+    "race": "Jokers",
+    "keywords": [
+      "speedAttacker",
+      "doubleBreaker"
+    ],
+    "alternateCost": {
+      "reduction": 2
+    },
+    "endTurnRecycle": true,
+    "text": "Simulator effect: reduced-cost summon, speed attacker, double breaker, and returns at turn end."
+  },
+  "meta_magnee_scrapper": {
+    "id": "meta_magnee_scrapper",
+    "name": "Magnee / Jolly the Scrapper",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 5,
+    "power": 5000,
+    "race": "Dispecter/Beat Joker",
+    "keywords": [],
+    "text": "Creature side is playable. Its paired spell and protection abilities are not simulated."
+  },
+  "meta_chicken_odotta": {
+    "id": "meta_chicken_odotta",
+    "name": "Chicken Odotta",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3000,
+    "race": "Jokers",
+    "keywords": [],
+    "alternateCost": {
+      "reduction": 1
+    },
+    "endTurnRecycle": true,
+    "text": "Simulator effect: reduced-cost summon that returns at turn end."
+  },
+  "meta_perfect_jokers": {
+    "id": "meta_perfect_jokers",
+    "name": "Perfect Jokers",
+    "civ": [],
+    "type": "spell",
+    "cost": 4,
+    "power": 0,
+    "race": "Jokers",
+    "keywords": [],
+    "text": "Joker spell. Its selectable multi-mode ability is not simulated."
+  },
+  "meta_rz_caddy_beetle": {
+    "id": "meta_rz_caddy_beetle",
+    "name": "Caddy Beetle",
+    "civ": [
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 2,
+    "power": 1000,
+    "race": "Giant Insect",
+    "keywords": [],
+    "text": "Opposing cards that limit early free summons are not simulated."
+  },
+  "meta_rz_judgment_kotton": {
+    "id": "meta_rz_judgment_kotton",
+    "name": "Judgment Karma Kotton / Judge Crystal Charger",
+    "civ": [
+      "light"
+    ],
+    "type": "creature",
+    "cost": 2,
+    "power": 2000,
+    "race": "Oracle Celes/Humanoid",
+    "keywords": [],
+    "text": "Creature face is playable; the alternate spell face is not simulated."
+  },
+  "meta_rz_pp_p": {
+    "id": "meta_rz_pp_p",
+    "name": "PP-\"P\"",
+    "civ": [
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3000,
+    "race": "Alien/Hunter/Techno Samurai",
+    "keywords": [],
+    "text": "Its summon restriction and end-of-opponent-turn mana ability are not simulated."
+  },
+  "meta_rz_humpty_lupia": {
+    "id": "meta_rz_humpty_lupia",
+    "name": "Humpty Lupia",
+    "civ": [
+      "light",
+      "darkness",
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3500,
+    "race": "Armored Fire Bird",
+    "keywords": [],
+    "text": "Its shield and hand-disruption abilities are not simulated."
+  },
+  "meta_rz_pizzastar": {
+    "id": "meta_rz_pizzastar",
+    "name": "Pizzastar no Antihamut",
+    "civ": [
+      "light",
+      "fire",
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3000,
+    "race": "Dreammate",
+    "keywords": [],
+    "effect": {
+      "type": "drawAndSummon",
+      "maxCost": 3,
+      "speedAttacker": true,
+      "powerBonus": 3000
+    },
+    "text": "On entry, simulator draws one card and summons the first eligible creature from hand; it gets speed attacker and +3000 power this turn."
+  },
+  "meta_rz_dograjapanican": {
+    "id": "meta_rz_dograjapanican",
+    "name": "Ranpage no R Dograjapanican",
+    "civ": [
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3000,
+    "race": "Giant/Hyper Beast",
+    "keywords": [],
+    "text": "Shield-to-mana and Hyper Mode abilities are not simulated."
+  },
+  "meta_rz_chakra_delfin": {
+    "id": "meta_rz_chakra_delfin",
+    "name": "Sekai no y Chakra Del-Fin",
+    "civ": [
+      "light"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 4000,
+    "race": "Apollonia Dragon/Hyper Beast",
+    "keywords": [],
+    "text": "Shield placement, Z Rush, and Hyper Mode abilities are not simulated."
+  },
+  "meta_rz_magnum": {
+    "id": "meta_rz_magnum",
+    "name": "Tanki Rensha Magnum",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3000,
+    "race": "Outrage",
+    "keywords": [],
+    "text": "Its continuous replacement effect is not simulated."
+  },
+  "meta_rz_asm_radio": {
+    "id": "meta_rz_asm_radio",
+    "name": "Kiyuri no ASM Radio",
+    "civ": [
+      "nature"
+    ],
+    "type": "spell",
+    "cost": 4,
+    "power": 0,
+    "race": "",
+    "keywords": [],
+    "effect": {
+      "type": "summonTop",
+      "count": 5,
+      "maxCost": 3,
+      "maxSummons": 2
+    },
+    "text": "Simulator summons up to two eligible creatures from the top five cards."
+  },
+  "meta_rz_red_zone": {
+    "id": "meta_rz_red_zone",
+    "name": "Todoroku Jado Red Zone",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 6,
+    "power": 12000,
+    "race": "Sonic Command/Invader",
+    "keywords": [
+      "tripleBreaker"
+    ],
+    "dddCost": 4,
+    "evolution": {
+      "civilizations": [
+        "darkness",
+        "fire",
+        "nature"
+      ],
+      "optional": true
+    },
+    "effect": {
+      "type": "destroyMinPower"
+    },
+    "attackEffect": {
+      "type": "destroyMinPower"
+    },
+    "text": "G-NEO evolution and triple breaker are modeled. D.D.D. and attack restrictions are not."
+  },
+  "meta_rz_kangoku": {
+    "id": "meta_rz_kangoku",
+    "name": "Kangoku Nyudo",
+    "civ": [
+      "fire"
+    ],
+    "type": "creature",
+    "cost": 2,
+    "power": 2000,
+    "race": "Demonio/Oni Satsukuni",
+    "keywords": [],
+    "text": "End-of-turn shield-to-hand and Oni Time are not simulated."
+  },
+  "meta_rz_mixel": {
+    "id": "meta_rz_mixel",
+    "name": "Kiseki Mixel / Jamming Chaff",
+    "civ": [
+      "light"
+    ],
+    "type": "creature",
+    "cost": 2,
+    "power": 2000,
+    "race": "Metallica",
+    "keywords": [],
+    "text": "Creature face is playable; summon restriction and spell face are not simulated."
+  },
+  "meta_genesis_jasmine_tama": {
+    "id": "meta_genesis_jasmine_tama",
+    "name": "Jasmine no Jiban",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 2,
+    "power": 0,
+    "race": "Snow Fairy/Lasters",
+    "keywords": [],
+    "effect": {
+      "type": "ramp",
+      "count": 1,
+      "tapped": true
+    },
+    "text": "Simulator keeps the Tamaseed in the battle zone and puts the top card into mana tapped."
+  },
+  "meta_genesis_strato_bag": {
+    "id": "meta_genesis_strato_bag",
+    "name": "Kukan-gata Mugen Shuno Strato Bag",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 2,
+    "power": 0,
+    "race": "",
+    "keywords": [],
+    "text": "Continuous mana replacement effects are not simulated."
+  },
+  "meta_genesis_magic_array": {
+    "id": "meta_genesis_magic_array",
+    "name": "Chiryu-shin no M阵",
+    "civ": [
+      "water",
+      "nature"
+    ],
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "",
+    "keywords": [],
+    "text": "Top-three choice and G-Strike are not simulated."
+  },
+  "meta_genesis_emerald_sea": {
+    "id": "meta_genesis_emerald_sea",
+    "name": "Emeral no Kaigen",
+    "civ": [
+      "water"
+    ],
+    "type": "tamaseed",
+    "cost": 3,
+    "power": 0,
+    "race": "Cyber Lord/Lasters",
+    "keywords": [],
+    "text": "Tamaseed is modeled; its entry and evolution abilities are not."
+  },
+  "meta_genesis_great_blue": {
+    "id": "meta_genesis_great_blue",
+    "name": "Great Blue no Kaigen",
+    "civ": [
+      "water"
+    ],
+    "type": "tamaseed",
+    "cost": 3,
+    "power": 0,
+    "race": "Poseidia Dragon/Fusioner",
+    "keywords": [],
+    "text": "Tamaseed is modeled; its entry and evolution abilities are not."
+  },
+  "meta_genesis_trap_jiban": {
+    "id": "meta_genesis_trap_jiban",
+    "name": "Trap no Jiban",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 3,
+    "power": 0,
+    "race": "Giant/Lasters",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "text": "Tamaseed and shield trigger are modeled; its removal effect is not."
+  },
+  "meta_genesis_parli_tama": {
+    "id": "meta_genesis_parli_tama",
+    "name": "Parli Kishi no Kokoroe",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 3,
+    "power": 0,
+    "race": "Jokers/Lasters",
+    "keywords": [],
+    "text": "Tamaseed is modeled; graveyard and evolution abilities are not."
+  },
+  "meta_genesis_hustle_castle": {
+    "id": "meta_genesis_hustle_castle",
+    "name": "Garyuto Dai Nana-so Hustle Castle",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 3,
+    "power": 0,
+    "race": "",
+    "keywords": [],
+    "text": "Modeled as a Tamaseed; its G-Castle shield and summon restriction are not."
+  },
+  "meta_genesis_drache": {
+    "id": "meta_genesis_drache",
+    "name": "Soseiryu Drache der'Zen",
+    "civ": [
+      "light",
+      "water",
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 3,
+    "power": 3500,
+    "race": "Magic Command Dragon",
+    "keywords": [],
+    "tamaseedCostReduction": 2,
+    "evolution": {
+      "civilizations": [
+        "light",
+        "water",
+        "nature"
+      ],
+      "optional": true
+    },
+    "text": "G-NEO evolution and Tamaseed cost reduction are modeled; mana-zone launch is not."
+  },
+  "meta_genesis_song": {
+    "id": "meta_genesis_song",
+    "name": "♪Tachiagaru Akuma ni Tenshi Ochiru kana",
+    "civ": [
+      "water"
+    ],
+    "type": "spell",
+    "cost": 4,
+    "power": 0,
+    "race": "Magic Song",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "text": "Shield trigger is modeled; its cost-based suppression is not."
+  },
+  "meta_genesis_yobinion": {
+    "id": "meta_genesis_yobinion",
+    "name": "Yobinion Tribe",
+    "civ": [
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 4,
+    "power": 4000,
+    "race": "Beast Folk",
+    "keywords": [],
+    "text": "Summoning from mana and Yobinion are not simulated."
+  },
+  "meta_genesis_atlantis": {
+    "id": "meta_genesis_atlantis",
+    "name": "Atlantis no Kaigen",
+    "civ": [
+      "water"
+    ],
+    "type": "tamaseed",
+    "cost": 5,
+    "power": 0,
+    "race": "Leviathan/Lasters",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "text": "Tamaseed and shield trigger are modeled; graveyard and evolution abilities are not."
+  },
+  "meta_genesis_leviya": {
+    "id": "meta_genesis_leviya",
+    "name": "Leviya no Jiban",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 5,
+    "power": 0,
+    "race": "Red Command Dragon/Snow Fairy/Lasters",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "text": "Tamaseed and shield trigger are modeled; mana-zone summon is not."
+  },
+  "meta_genesis_eringi": {
+    "id": "meta_genesis_eringi",
+    "name": "Uchu Yosei Eringi",
+    "civ": [
+      "light",
+      "water",
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 5,
+    "power": 4500,
+    "race": "Snow Fairy",
+    "keywords": [
+      "blocker",
+      "shieldTrigger"
+    ],
+    "text": "Blocker and shield-trigger-plus abilities are not fully simulated."
+  },
+  "meta_genesis_scorpion": {
+    "id": "meta_genesis_scorpion",
+    "name": "Gokai! Grand Slam Scorpion",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 5,
+    "power": 14000,
+    "race": "Giant Insect/ACE",
+    "keywords": [],
+    "effect": {
+      "type": "untapMana",
+      "count": 4
+    },
+    "text": "Simulator untaps up to four mana cards on entry; creature-mode condition, T-breaker, and attack loop are not."
+  },
+  "meta_genesis_manhattan": {
+    "id": "meta_genesis_manhattan",
+    "name": "Manhattan no Kokoroe",
+    "civ": [
+      "nature"
+    ],
+    "type": "tamaseed",
+    "cost": 6,
+    "power": 0,
+    "race": "Jokers/Lasters",
+    "keywords": [],
+    "text": "Tamaseed is modeled; its board reset and summon restriction are not."
+  },
+  "meta_genesis_souzamaru": {
+    "id": "meta_genesis_souzamaru",
+    "name": "Kirifuda Konsei Koju Aogirimaru",
+    "civ": [
+      "light",
+      "water"
+    ],
+    "type": "creature",
+    "cost": 6,
+    "power": 6000,
+    "race": "Dispecter/Poseidia Dragon/Guardian/Shinobi",
+    "keywords": [
+      "blocker",
+      "doubleBreaker"
+    ],
+    "text": "Ninja Strike, EX Life, and attack prevention are not simulated."
+  },
+  "meta_genesis_arcadia_spark": {
+    "id": "meta_genesis_arcadia_spark",
+    "name": "Arcadia Spark",
+    "civ": [
+      "light",
+      "water"
+    ],
+    "type": "spell",
+    "cost": 8,
+    "power": 0,
+    "race": "",
+    "keywords": [
+      "shieldTrigger"
+    ],
+    "text": "Its removal modes are not simulated."
+  },
+  "meta_genesis_dogiragon_reverse": {
+    "id": "meta_genesis_dogiragon_reverse",
+    "name": "Hageshiki Kirifuda Dogiragon Reverse",
+    "civ": [
+      "light",
+      "nature"
+    ],
+    "type": "creature",
+    "cost": 8,
+    "power": 15000,
+    "race": "Exdreamer/Mega Command Dragon/Revolution Army/Hamukatsu Corps",
+    "keywords": [
+      "blocker",
+      "tripleBreaker"
+    ],
+    "text": "Revolution Change and end-turn summons are not simulated."
+  },
+  "dm_0019_la_ura_giga_sky_guardian": {
+    "id": "dm_0019_la_ura_giga_sky_guardian",
+    "dataId": "0019",
+    "name": "La Ura Giga, Sky Guardian",
+    "civ": "light",
+    "type": "creature",
+    "cost": 1,
+    "power": 2000,
+    "race": "Guardian",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Creature."
+  },
+  "dm_0029_solar_ray": {
+    "id": "dm_0029_solar_ray",
+    "dataId": "0029",
+    "name": "Solar Ray",
+    "civ": "light",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Spell."
+  },
+  "dm_0050_spiral_gate": {
+    "id": "dm_0050_spiral_gate",
+    "dataId": "0050",
+    "name": "Spiral Gate",
+    "civ": "water",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Spell."
+  },
+  "dm_0063_death_smoke": {
+    "id": "dm_0063_death_smoke",
+    "dataId": "0063",
+    "name": "Death Smoke",
+    "civ": "darkness",
+    "type": "spell",
+    "cost": 4,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Spell."
+  },
+  "dm_0090_immortal_baron_vorg": {
+    "id": "dm_0090_immortal_baron_vorg",
+    "dataId": "0090",
+    "name": "Immortal Baron, Vorg",
+    "civ": "fire",
+    "type": "creature",
+    "cost": 2,
+    "power": 2000,
+    "race": "Human",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Creature."
+  },
+  "dm_0098_tornado_flame": {
+    "id": "dm_0098_tornado_flame",
+    "dataId": "0098",
+    "name": "Tornado Flame",
+    "civ": "fire",
+    "type": "spell",
+    "cost": 5,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-01",
+    "keywords": [],
+    "text": "DM-01 • Spell."
+  },
+  "dm_0417_spiral_gate": {
+    "id": "dm_0417_spiral_gate",
+    "dataId": "0417",
+    "name": "Spiral Gate",
+    "civ": "water",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-06",
+    "keywords": [],
+    "text": "DM-06 • Spell."
+  },
+  "dm_0423_death_smoke": {
+    "id": "dm_0423_death_smoke",
+    "dataId": "0423",
+    "name": "Death Smoke",
+    "civ": "darkness",
+    "type": "spell",
+    "cost": 4,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-06",
+    "keywords": [],
+    "text": "DM-06 • Spell."
+  },
+  "dm_0468_faerie_life": {
+    "id": "dm_0468_faerie_life",
+    "dataId": "0468",
+    "name": "Faerie Life",
+    "civ": "nature",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-06",
+    "keywords": [],
+    "text": "DM-06 • Spell."
+  },
+  "dm_0695_solar_ray": {
+    "id": "dm_0695_solar_ray",
+    "dataId": "0695",
+    "name": "Solar Ray",
+    "civ": "light",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-10",
+    "keywords": [],
+    "text": "DM-10 • Spell."
+  },
+  "dm_0753_faerie_life": {
+    "id": "dm_0753_faerie_life",
+    "dataId": "0753",
+    "name": "Faerie Life",
+    "civ": "nature",
+    "type": "spell",
+    "cost": 2,
+    "power": 0,
+    "race": "Spell",
+    "set": "DM-10",
+    "keywords": [],
+    "text": "DM-10 • Spell."
   }
 }

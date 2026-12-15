@@ -17,10 +17,6 @@ function decodeHtml(str) {
     .trim();
 }
 
-function normalizeName(str) {
-  return str.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
 function slugify(str) {
   return str.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
@@ -34,29 +30,30 @@ async function main() {
   const rowRegex = /<tr\s+class="results-row"\s+data-id="([^"]+)">([\s\S]*?)<\/tr>/gi;
   const tdRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
 
-  // Map existing starter cards by normalized name
-  const existingByNorm = new Map();
+  const existingByDataId = new Map();
   for (const c of Object.values(EXISTING_CARDS)) {
-    existingByNorm.set(normalizeName(c.name), c);
+    if (c.dataId) {
+      existingByDataId.set(String(c.dataId).padStart(4, '0'), c);
+    }
   }
-  // Known aliases from earlier match
-  const aliases = {
-    'pyrofighter magnus': EXISTING_CARDS.pyro_striker,
-    'bolshack dragon': EXISTING_CARDS.bolshack_sentinel,
-    'mega assault wyvern': EXISTING_CARDS.crimson_wyvern,
-    'brain serum': EXISTING_CARDS.cyber_brain
-  };
 
   const allCards = {};
-  // Seed with existing starter cards first so they always keep their exact IDs & effects
   for (const [id, c] of Object.entries(EXISTING_CARDS)) {
     allCards[id] = { ...c };
   }
 
-  let count = 0;
+  const importedDataIds = new Set();
+  let updated = 0;
+  let added = 0;
   let match;
   while ((match = rowRegex.exec(html)) !== null) {
     const dataId = match[1].trim();
+    const normalizedDataId = dataId.padStart(4, '0');
+    if (importedDataIds.has(normalizedDataId)) {
+      throw new Error(`Duplicate database card ID: ${dataId}`);
+    }
+    importedDataIds.add(normalizedDataId);
+
     const rowHtml = match[2];
     const tds = [];
     let tdMatch;
@@ -64,10 +61,14 @@ async function main() {
     while ((tdMatch = tdRegex.exec(rowHtml)) !== null) {
       tds.push(tdMatch[1].trim());
     }
-    if (tds.length < 10) continue;
+    if (tds.length < 10) {
+      throw new Error(`Could not parse card row ${dataId}: expected at least 10 columns.`);
+    }
 
     const rawName = decodeHtml(tds[1].replace(/<[^>]+>/g, ''));
-    const normName = normalizeName(rawName);
+    if (!rawName) {
+      throw new Error(`Could not parse card row ${dataId}: card name is empty.`);
+    }
 
     // Extract civilizations from title="..."
     const civTitles = [...tds[2].matchAll(/title="([^"]+)"/gi)].map((m) => m[1].toLowerCase());
@@ -85,15 +86,14 @@ async function main() {
     const setMatch = tds[9].match(/title="([^"]+)"/i);
     const setName = setMatch ? setMatch[1] : 'DM';
 
-    // Check if this row corresponds to one of our existing starter cards
-    const existing = existingByNorm.get(normName) || aliases[normName];
+    const existing = existingByDataId.get(normalizedDataId);
     if (existing) {
       allCards[existing.id] = {
         ...existing,
         dataId,
         set: setName
       };
-      count++;
+      updated++;
       continue;
     }
 
@@ -116,11 +116,18 @@ async function main() {
       ...(hasPlus ? { powerAttacker: 2000 } : {}),
       text: `${setName} • ${rawType}${hasPlus ? ' • Power Attacker +2000' : ''}.`
     };
-    count++;
+    added++;
+  }
+
+  if (importedDataIds.size === 0) {
+    throw new Error('No card rows were found in the source database.');
   }
 
   fs.writeFileSync(OUT_JSON, JSON.stringify(allCards, null, 2));
-  console.log(`Imported ${count} rows. Total cards in shared/allCards.json: ${Object.keys(allCards).length}`);
+  console.log(
+    `Synced ${importedDataIds.size} source rows (${updated} updated, ${added} new). ` +
+      `Total cards in shared/allCards.json: ${Object.keys(allCards).length}`
+  );
 }
 
 main().catch((err) => {

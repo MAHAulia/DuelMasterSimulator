@@ -119,6 +119,7 @@
             <select id="db-type">
               <option value="">All Types</option>
               <option value="creature">Creature</option>
+              <option value="tamaseed">Tamaseed</option>
               <option value="spell">Spell</option>
             </select>
           </div>
@@ -230,6 +231,16 @@
       </div>
     </div>
   </div>
+
+  <section id="starting-screen" class="starting-screen hidden" aria-live="polite">
+    <div class="starting-panel">
+      <p class="starting-eyebrow">DUEL MASTERS • PENENTUAN URUTAN</p>
+      <h1 id="starting-title">Janken</h1>
+      <p id="starting-status" class="starting-status"></p>
+      <div id="starting-cards" class="starting-cards"></div>
+      <p id="starting-result" class="starting-result"></p>
+    </div>
+  </section>
 
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>

@@ -262,6 +262,7 @@ export class DuelScene {
           entry &&
           entry.isMine &&
           entry.zone === 'battle' &&
+          CARDS[entry.data.cardId]?.type === 'creature' &&
           !entry.data.tapped &&
           !entry.data.summoningSickness
         ) {
@@ -326,7 +327,13 @@ export class DuelScene {
 
               if (hits.length > 0) {
                 const hitEntry = this.cardMeshes.get(hits[0].object.userData.uid);
-                if (hitEntry && !hitEntry.isMine && hitEntry.zone === 'battle' && hitEntry.data.tapped) {
+                if (
+                  hitEntry &&
+                  !hitEntry.isMine &&
+                  hitEntry.zone === 'battle' &&
+                  hitEntry.data.tapped &&
+                  CARDS[hitEntry.data.cardId]?.type === 'creature'
+                ) {
                   nextTarget = { type: 'creature', uid: hitEntry.data.uid, entry: hitEntry };
                 } else if (hitEntry && !hitEntry.isMine && hitEntry.zone === 'shields') {
                   nextTarget = { type: 'player', uid: null, entry: null };

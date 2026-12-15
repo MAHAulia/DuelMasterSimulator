@@ -25,7 +25,7 @@ const PORT = process.env.PORT || 3001;
 const app = express();
 const server = createServer(app);
 
-// On-demand caching proxy for all 2,636 card images from img.duelmasters.us
+// On-demand caching proxy for catalog card images from img.duelmasters.us
 const cardCacheDir = path.join(__dirname, '..', 'public', 'cards', 'by-id');
 fs.mkdirSync(cardCacheDir, { recursive: true });
 
@@ -142,18 +142,27 @@ function scheduleBotIfNeeded(room) {
   const needsBot =
     (g.phase === 'STARTING_PLAYER' &&
       g.players.some((player, idx) => player.isBot && !g.startingChoices[idx])) ||
+    (g.phase === 'STARTING_REVEAL' && g.players.some((player) => player.isBot)) ||
+    (g.phase === 'STARTING_ORDER_SELECT' &&
+      g.players[g.startingJankenWinner]?.isBot) ||
     (g.pending && g.players[g.pending.player]?.isBot) ||
     (!g.pending && g.players[g.activePlayer]?.isBot);
 
   if (needsBot && !room.botTimer) {
+    const delay =
+      g.phase === 'STARTING_REVEAL'
+        ? Math.max(0, g.startingRevealUntil - Date.now())
+        : 680;
     room.botTimer = setTimeout(() => {
       room.botTimer = null;
       if (!room.game) return;
       const acted = room.game.runBotStepIfNeeded();
       if (acted) {
         broadcastGameState(room);
+      } else if (room.game.phase === 'STARTING_REVEAL') {
+        scheduleBotIfNeeded(room);
       }
-    }, 680);
+    }, delay);
   }
 }
 
@@ -267,6 +276,8 @@ function handleMessage(ws, msg) {
     let res = { error: 'Unknown action' };
 
     if (type === 'choose_starting_player') res = g.chooseStartingPlayer(pIdx, msg.choice);
+    else if (type === 'advance_starting_reveal') res = g.advanceStartingReveal();
+    else if (type === 'choose_starting_order') res = g.chooseStartingOrder(pIdx, msg.choice);
     else if (type === 'charge_mana') res = g.chargeMana(pIdx, msg.cardUid);
     else if (type === 'play_card') res = g.playCard(pIdx, msg.cardUid, false, msg.evolutionHostUid);
     else if (type === 'declare_attack') res = g.declareAttack(pIdx, msg.attackerUid, msg.targetType, msg.targetUid);
@@ -274,6 +285,7 @@ function handleMessage(ws, msg) {
     else if (type === 'resolve_shield_selection') res = g.resolveShieldSelection(pIdx, msg.shieldUids);
     else if (type === 'resolve_shield_triggers') res = g.resolveShieldTriggers(pIdx, msg.cardUids);
     else if (type === 'resolve_evolution') res = g.resolveEvolution(pIdx, msg.hostUid);
+    else if (type === 'resolve_revolution_change') res = g.resolveRevolutionChange(pIdx, msg.cardUid);
     else if (type === 'resolve_target') res = g.resolveTarget(pIdx, msg.targetUid);
     else if (type === 'end_turn') res = g.endTurn(pIdx);
 

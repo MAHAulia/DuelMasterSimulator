@@ -1,6 +1,7 @@
 import {
   CARDS,
   DECK_PRESETS,
+  canEvolveOnto,
   getCardCivilizations,
   isEvolutionCreature,
   validateDeck
@@ -21,9 +22,13 @@ export class DuelGame {
     this.onStateChange = onStateChange;
     this.turn = 1;
     this.activePlayer = null;
-    this.phase = 'STARTING_PLAYER'; // STARTING_PLAYER | MAIN | GAME_OVER
+    this.phase = 'STARTING_PLAYER'; // STARTING_PLAYER | STARTING_REVEAL | STARTING_ORDER_SELECT | MAIN | GAME_OVER
     this.startingChoices = [null, null];
     this.startingAttempt = 1;
+    this.startingReveal = null;
+    this.startingRevealUntil = null;
+    this.startingJankenWinner = null;
+    this.startingOrderChoice = null;
     this.winner = null;
     this.winReason = '';
     this.logs = [];
@@ -89,22 +94,71 @@ export class DuelGame {
     this.startingChoices[playerIdx] = choice;
     if (this.startingChoices.every(Boolean)) {
       const [first, second] = this.startingChoices;
-      if (first === second) {
-        this.addLog(`Janken seri pada ronde ${this.startingAttempt}. Pilih lagi.`);
-        this.startingChoices = [null, null];
-        this.startingAttempt += 1;
-      } else {
-        const firstWins =
-          (first === 'rock' && second === 'scissors') ||
-          (first === 'scissors' && second === 'paper') ||
-          (first === 'paper' && second === 'rock');
-        this.activePlayer = firstWins ? 0 : 1;
-        this.phase = 'MAIN';
-        this.addLog(`${this.players[this.activePlayer].name} menang Janken dan bermain pertama.`);
-        this.addLog('Pemain pertama tidak mengambil kartu pada giliran pertamanya.');
-        this.emitEvent('turn_start', { player: this.activePlayer, turn: 1 });
-      }
+      const winner =
+        first === second
+          ? null
+          : (first === 'rock' && second === 'scissors') ||
+              (first === 'scissors' && second === 'paper') ||
+              (first === 'paper' && second === 'rock')
+            ? 0
+            : 1;
+      this.startingReveal = {
+        round: this.startingAttempt,
+        choices: [first, second],
+        winner
+      };
+      this.startingRevealUntil = Date.now() + 2600;
+      this.phase = 'STARTING_REVEAL';
+      this.addLog(
+        winner === null
+          ? `Janken seri pada ronde ${this.startingAttempt}.`
+          : `${this.players[winner].name} menang Janken.`
+      );
     }
+    return { ok: true };
+  }
+
+  advanceStartingReveal() {
+    if (this.phase !== 'STARTING_REVEAL') return { ok: true };
+    if (Date.now() < this.startingRevealUntil) {
+      return { error: 'Tunggu sampai animasi hasil Janken selesai.' };
+    }
+
+    this.startingRevealUntil = null;
+    if (this.startingReveal.winner === null) {
+      this.startingChoices = [null, null];
+      this.startingAttempt += 1;
+      this.phase = 'STARTING_PLAYER';
+      return { ok: true };
+    }
+
+    this.startingJankenWinner = this.startingReveal.winner;
+    this.startingOrderChoice = null;
+    this.phase = 'STARTING_ORDER_SELECT';
+    return { ok: true };
+  }
+
+  chooseStartingOrder(playerIdx, choice) {
+    if (this.phase !== 'STARTING_ORDER_SELECT') {
+      return { error: 'Belum waktunya memilih urutan giliran.' };
+    }
+    if (playerIdx !== this.startingJankenWinner) {
+      return { error: 'Hanya pemenang Janken yang dapat memilih urutan giliran.' };
+    }
+    if (!['first', 'second'].includes(choice)) {
+      return { error: 'Pilihan urutan giliran tidak valid.' };
+    }
+
+    this.startingOrderChoice = choice;
+    this.activePlayer = choice === 'first' ? playerIdx : 1 - playerIdx;
+    this.phase = 'MAIN';
+    this.addLog(
+      `${this.players[playerIdx].name} memilih bermain ${choice === 'first' ? 'pertama' : 'kedua'}.`
+    );
+    if (choice === 'first') {
+      this.addLog('Pemain pertama tidak mengambil kartu pada giliran pertamanya.');
+    }
+    this.emitEvent('turn_start', { player: this.activePlayer, turn: 1 });
     return { ok: true };
   }
 
@@ -124,7 +178,7 @@ export class DuelGame {
   getEvolutionHosts(playerIdx, evolutionDef) {
     return this.players[playerIdx].battle.filter((creature) => {
       const def = this.getCardDef(creature);
-      return def?.type === 'creature' && def.race === evolutionDef.race;
+      return canEvolveOnto(evolutionDef, def);
     });
   }
 
@@ -147,8 +201,7 @@ export class DuelGame {
     const hostIndex = player.battle.findIndex(
       (creature) =>
         creature.uid === hostUid &&
-        this.getCardDef(creature)?.type === 'creature' &&
-        this.getCardDef(creature).race === def.race
+        canEvolveOnto(def, this.getCardDef(creature))
     );
     if (hostIndex === -1) return { error: `Choose one of your ${def.race} creatures to evolve.` };
 
@@ -173,10 +226,11 @@ export class DuelGame {
   }
 
   canPayMana(playerIdx, cardDef, free = false) {
-    if (free || cardDef.cost === 0) return true;
     const p = this.players[playerIdx];
+    const cost = this._getPlayableCost(p, cardDef);
+    if (free || cost === 0) return true;
     const untapped = p.mana.filter((m) => !m.tapped);
-    if (untapped.length < cardDef.cost) return false;
+    if (untapped.length < cost) return false;
     const requiredCivilizations = getCardCivilizations(cardDef);
     if (requiredCivilizations.length === 0) return true;
     return untapped.some((manaCard) =>
@@ -187,8 +241,9 @@ export class DuelGame {
   payMana(playerIdx, cardDef) {
     const p = this.players[playerIdx];
     const untapped = p.mana.filter((m) => !m.tapped);
-    if (cardDef.cost === 0) return true;
-    if (untapped.length < cardDef.cost) return false;
+    const cost = this._getPlayableCost(p, cardDef);
+    if (cost === 0) return true;
+    if (untapped.length < cost) return false;
     const requiredCivilizations = getCardCivilizations(cardDef);
     const matchingManaIdx =
       requiredCivilizations.length === 0
@@ -199,11 +254,36 @@ export class DuelGame {
     if (matchingManaIdx === -1) return false;
 
     const toTap = [untapped[matchingManaIdx]];
-    for (let i = 0; i < untapped.length && toTap.length < cardDef.cost; i++) {
+    for (let i = 0; i < untapped.length && toTap.length < cost; i++) {
       if (i !== matchingManaIdx) toTap.push(untapped[i]);
     }
     for (const m of toTap) m.tapped = true;
     return true;
+  }
+
+  _getPlayableCost(player, cardDef) {
+    const tamaseedReduction =
+      cardDef.type === 'tamaseed'
+        ? player.battle.reduce(
+            (total, card) => total + (this.getCardDef(card).tamaseedCostReduction || 0),
+            0
+          )
+        : 0;
+    const minimumCost = cardDef.type === 'tamaseed' ? 1 : 0;
+    const baseCost = Math.max(minimumCost, cardDef.cost - tamaseedReduction);
+    const alternateCost = cardDef.alternateCost;
+    if (!alternateCost) return baseCost;
+    const jokerCount = [...player.battle, ...player.mana].filter((card) =>
+      this._hasRace(this.getCardDef(card), 'Jokers')
+    ).length;
+    if (alternateCost.requiredJokers && jokerCount < alternateCost.requiredJokers) {
+      return baseCost;
+    }
+    return Math.max(0, baseCost - alternateCost.reduction);
+  }
+
+  _hasRace(cardDef, race) {
+    return (cardDef?.race || '').split(/[/,]/).some((item) => item.trim() === race);
   }
 
   drawCards(playerIdx, count) {
@@ -262,18 +342,20 @@ export class DuelGame {
     const card = p.hand[idx];
     const def = this.getCardDef(card);
     const isEvolution = isEvolutionCreature(def);
+    const optionalEvolution = Boolean(def.evolution?.optional);
     let hostIndex = -1;
 
-    if (isEvolution) {
+    if (isEvolution && evolutionHostUid) {
       hostIndex = p.battle.findIndex(
         (creature) =>
           creature.uid === evolutionHostUid &&
-          this.getCardDef(creature)?.type === 'creature' &&
-          this.getCardDef(creature).race === def.race
+          canEvolveOnto(def, this.getCardDef(creature))
       );
       if (hostIndex === -1) {
         return { error: `Choose one of your ${def.race} creatures to evolve.` };
       }
+    } else if (isEvolution && !optionalEvolution) {
+      return { error: `Choose one of your ${def.race} creatures to evolve.` };
     } else if (evolutionHostUid) {
       return { error: 'Only an Evolution Creature can evolve onto another creature.' };
     }
@@ -286,18 +368,22 @@ export class DuelGame {
     if (!free) {
       this.payMana(playerIdx, def);
     }
+    const playCost = this._getPlayableCost(p, def);
     p.hand.splice(idx, 1);
+    if (def.endTurnRecycle && playCost < def.cost) {
+      card.recycleAtEndTurn = true;
+    }
 
-    if (isEvolution) {
+    if (hostIndex !== -1) {
       return this._evolveCard(playerIdx, card, def, evolutionHostUid);
     }
 
     return this._resolvePlayedCard(playerIdx, card, def, free);
   }
 
-  _resolvePlayedCard(playerIdx, card, def, free = false, deferCreatureEffect = false) {
+  _resolvePlayedCard(playerIdx, card, def, free = false, deferCreatureEffect = false, entryTag = null) {
     const p = this.players[playerIdx];
-    const tag = free ? ' (Shield Trigger!)' : '';
+    const tag = entryTag ?? (free ? ' (Shield Trigger!)' : '');
 
     if (def.type === 'creature') {
       card.tapped = false;
@@ -305,6 +391,12 @@ export class DuelGame {
       p.battle.push(card);
       this.addLog(`${p.name} summoned ${def.name}${tag}!`);
       this.emitEvent('summon', { player: playerIdx, uid: card.uid, cardId: card.cardId });
+    } else if (def.type === 'tamaseed') {
+      card.tapped = false;
+      card.summoningSickness = false;
+      p.battle.push(card);
+      this.addLog(`${p.name} played ${def.name}${tag}!`);
+      this.emitEvent('play_permanent', { player: playerIdx, uid: card.uid, cardId: card.cardId });
     } else {
       p.graveyard.push(card);
       this.addLog(`${p.name} cast ${def.name}${tag}!`);
@@ -329,20 +421,24 @@ export class DuelGame {
       case 'destroy':
       case 'bounce':
         if (effect.target === 'anyCreature') {
-          return [...enemyBattle, ...myBattle].map((c) => ({ uid: c.uid, owner: c.owner }));
+          return [...enemyBattle, ...myBattle]
+            .filter((card) => this.getCardDef(card)?.type === 'creature')
+            .map((c) => ({ uid: c.uid, owner: c.owner }));
         }
-        return enemyBattle.map((c) => ({ uid: c.uid, owner: enemyIdx }));
+        return enemyBattle
+          .filter((card) => this.getCardDef(card)?.type === 'creature')
+          .map((c) => ({ uid: c.uid, owner: enemyIdx }));
       case 'destroyMaxPower':
         return enemyBattle
-          .filter((c) => this.getCardDef(c).power <= effect.maxPower)
+          .filter((c) => this.getCardDef(c)?.type === 'creature' && this.getCardDef(c).power <= effect.maxPower)
           .map((c) => ({ uid: c.uid, owner: enemyIdx }));
       case 'destroyUntappedEnemy':
         return enemyBattle
-          .filter((c) => !c.tapped)
+          .filter((c) => this.getCardDef(c)?.type === 'creature' && !c.tapped)
           .map((c) => ({ uid: c.uid, owner: enemyIdx }));
       case 'tapEnemy':
         return enemyBattle
-          .filter((c) => !c.tapped)
+          .filter((c) => this.getCardDef(c)?.type === 'creature' && !c.tapped)
           .map((c) => ({ uid: c.uid, owner: enemyIdx }));
       default:
         return [];
@@ -357,19 +453,87 @@ export class DuelGame {
     if (eff.type === 'draw') {
       this.drawCards(casterIdx, eff.count);
       this.addLog(`${p.name} drew ${eff.count} card(s).`);
+    } else if (eff.type === 'searchTop') {
+      const revealed = p.deck.splice(0, Math.min(eff.count, p.deck.length));
+      const matches = revealed.filter((card) => {
+        const cardDef = this.getCardDef(card);
+        return (
+          this._hasRace(cardDef, eff.race) &&
+          (!eff.cardType || cardDef?.type === eff.cardType)
+        );
+      });
+      const selected = eff.add === 'all' ? matches : matches.slice(0, eff.add);
+      const selectedUids = new Set(selected.map((card) => card.uid));
+      p.hand.push(...selected);
+      p.deck.push(...revealed.filter((card) => !selectedUids.has(card.uid)));
+      this.addLog(`${def.name} recovered ${selected.length} Joker card(s) from the top of the deck.`);
+    } else if (eff.type === 'summonTop') {
+      const revealed = p.deck.splice(0, Math.min(eff.count, p.deck.length));
+      const selected = revealed
+        .filter((card) => {
+          const cardDef = this.getCardDef(card);
+          return cardDef?.type === 'creature' && cardDef.cost <= eff.maxCost;
+        })
+        .slice(0, eff.maxSummons);
+      const selectedUids = new Set(selected.map((card) => card.uid));
+      p.deck.push(...revealed.filter((card) => !selectedUids.has(card.uid)));
+      for (const card of selected) {
+        this._resolvePlayedCard(casterIdx, card, this.getCardDef(card), true);
+      }
+      this.addLog(`${def.name} summoned ${selected.length} creature(s) from the top cards.`);
+    } else if (eff.type === 'drawAndSummon') {
+      this.drawCards(casterIdx, 1);
+      if (this.phase === 'GAME_OVER') return;
+      const handIndex = p.hand.findIndex((card) => {
+        const cardDef = this.getCardDef(card);
+        return cardDef?.type === 'creature' && cardDef.cost <= eff.maxCost;
+      });
+      if (handIndex !== -1) {
+        const [card] = p.hand.splice(handIndex, 1);
+        this._resolvePlayedCard(casterIdx, card, this.getCardDef(card), true);
+        card.summoningSickness = !eff.speedAttacker;
+        if (eff.speedAttacker) card.speedAttackerThisTurn = true;
+        if (eff.powerBonus) card.temporaryPowerBonus = eff.powerBonus;
+      }
+      this.addLog(`${def.name} drew a card and summoned an eligible creature if available.`);
+    } else if (eff.type === 'destroyMinPower') {
+      const enemy = this.players[1 - casterIdx];
+      const creatures = enemy.battle.filter((card) => this.getCardDef(card)?.type === 'creature');
+      if (creatures.length > 0) {
+        const minimumPower = Math.min(...creatures.map((card) => this.getCardDef(card).power));
+        for (let i = enemy.battle.length - 1; i >= 0; i--) {
+          const card = enemy.battle[i];
+          if (
+            this.getCardDef(card)?.type === 'creature' &&
+            this.getCardDef(card).power === minimumPower
+          ) {
+            this._moveBattleCardToGraveyard(enemy, i);
+          }
+        }
+        this.addLog(`${def.name} destroyed the opponent's lowest-power creature(s).`);
+      }
     } else if (eff.type === 'ramp') {
       for (let i = 0; i < eff.count; i++) {
         if (p.deck.length > 0) {
           const top = p.deck.shift();
-          top.tapped = false;
+          top.tapped = eff.tapped ?? false;
           p.mana.push(top);
         }
       }
       this.addLog(`${p.name} added ${eff.count} card(s) to Mana Zone.`);
+    } else if (eff.type === 'untapMana') {
+      let untapped = 0;
+      for (const card of p.mana) {
+        if (card.tapped && untapped < eff.count) {
+          card.tapped = false;
+          untapped++;
+        }
+      }
+      this.addLog(`${def.name} untapped ${untapped} mana card(s).`);
     } else if (eff.type === 'tapAllEnemy') {
       let count = 0;
       for (const c of enemy.battle) {
-        if (!c.tapped) {
+        if (this.getCardDef(c)?.type === 'creature' && !c.tapped) {
           c.tapped = true;
           count++;
         }
@@ -380,7 +544,10 @@ export class DuelGame {
       for (const pl of this.players) {
         for (let i = pl.battle.length - 1; i >= 0; i--) {
           const creature = pl.battle[i];
-          if (this.getCardDef(creature).power <= eff.maxPower) {
+          if (
+            this.getCardDef(creature)?.type === 'creature' &&
+            this.getCardDef(creature).power <= eff.maxPower
+          ) {
             destroyed.push(this.getCardDef(creature).name);
             this._moveBattleCardToGraveyard(pl, i);
           }
@@ -457,14 +624,95 @@ export class DuelGame {
 
     const attacker = p.battle.find((c) => c.uid === attackerUid);
     if (!attacker) return { error: 'Attacker not in battle zone.' };
+    if (this.getCardDef(attacker)?.type !== 'creature') {
+      return { error: 'Only creatures can attack.' };
+    }
     if (attacker.tapped) return { error: 'Creature is already tapped.' };
     if (attacker.summoningSickness) return { error: 'Creature has summoning sickness.' };
 
     if (targetType === 'creature') {
       const target = enemy.battle.find((c) => c.uid === targetUid);
       if (!target) return { error: 'Target creature not found.' };
+      if (this.getCardDef(target)?.type !== 'creature') {
+        return { error: 'You can only attack creatures.' };
+      }
       if (!target.tapped) return { error: 'You can only attack tapped creatures.' };
     }
+
+    const attackerDef = this.getCardDef(attacker);
+    const revolutionCards = p.hand.filter((card) => {
+      const def = this.getCardDef(card);
+      const requirement = def.revolutionChange;
+      return (
+        def.type === 'creature' &&
+        requirement &&
+        attackerDef.cost >= requirement.minimumCost &&
+        this._hasRace(attackerDef, requirement.race)
+      );
+    });
+    if (revolutionCards.length > 0) {
+      this.pending = {
+        type: 'REVOLUTION_CHANGE',
+        player: playerIdx,
+        attackerUid,
+        targetType,
+        targetUid,
+        validCardUids: revolutionCards.map((card) => card.uid)
+      };
+      return { ok: true };
+    }
+
+    return this._continueDeclaredAttack(playerIdx, attackerUid, targetType, targetUid);
+  }
+
+  resolveRevolutionChange(playerIdx, cardUid = null) {
+    const pending = this.pending;
+    if (!pending || pending.type !== 'REVOLUTION_CHANGE' || pending.player !== playerIdx) {
+      return { error: 'No Revolution Change choice is pending for you.' };
+    }
+    if (cardUid && !pending.validCardUids.includes(cardUid)) {
+      return { error: 'That card cannot Revolution Change with this attacker.' };
+    }
+
+    const player = this.players[playerIdx];
+    const attackerIndex = player.battle.findIndex((card) => card.uid === pending.attackerUid);
+    if (attackerIndex === -1) return { error: 'Attacking creature is no longer in battle.' };
+    if (!cardUid) {
+      this.pending = null;
+      return this._continueDeclaredAttack(
+        playerIdx,
+        pending.attackerUid,
+        pending.targetType,
+        pending.targetUid
+      );
+    }
+
+    const handIndex = player.hand.findIndex((card) => card.uid === cardUid);
+    if (handIndex === -1) return { error: 'Revolution Change card is no longer in your hand.' };
+    this.pending = null;
+    const [attacker] = player.battle.splice(attackerIndex, 1);
+    attacker.tapped = false;
+    player.hand.push(attacker);
+
+    const [replacement] = player.hand.splice(handIndex, 1);
+    replacement.tapped = false;
+    replacement.summoningSickness = false;
+    const replacementDef = this.getCardDef(replacement);
+    this._resolvePlayedCard(playerIdx, replacement, replacementDef, true, false, ' (Revolution Change!)');
+    return this._continueDeclaredAttack(
+      playerIdx,
+      replacement.uid,
+      pending.targetType,
+      pending.targetUid
+    );
+  }
+
+  _continueDeclaredAttack(playerIdx, attackerUid, targetType, targetUid) {
+    const p = this.players[playerIdx];
+    const enemyIdx = 1 - playerIdx;
+    const enemy = this.players[enemyIdx];
+    const attacker = p.battle.find((card) => card.uid === attackerUid);
+    if (!attacker) return { error: 'Attacker not in battle zone.' };
 
     attacker.tapped = true;
     const attackerDef = this.getCardDef(attacker);
@@ -477,10 +725,18 @@ export class DuelGame {
       targetType,
       targetUid
     });
+    if (attackerDef.attackEffect) {
+      this._triggerEffect(playerIdx, { ...attackerDef, effect: attackerDef.attackEffect });
+      if (this.phase === 'GAME_OVER') return { ok: true };
+    }
 
     // Check if defender has untapped Blockers (cannot block if attacker is already attacking that specific blocker)
     const blockers = enemy.battle.filter(
-      (c) => !c.tapped && this.getCardDef(c).keywords.includes('blocker') && c.uid !== targetUid
+      (c) =>
+        this.getCardDef(c)?.type === 'creature' &&
+        !c.tapped &&
+        this.getCardDef(c).keywords.includes('blocker') &&
+        c.uid !== targetUid
     );
 
     if (blockers.length > 0) {
@@ -627,7 +883,7 @@ export class DuelGame {
       if (this.shieldTriggerQueue.length > 0) {
         const next = this.shieldTriggerQueue.shift();
         const def = this.getCardDef(next.card);
-        if (isEvolutionCreature(def)) {
+        if (isEvolutionCreature(def) && !def.evolution?.optional) {
           const validHostUids = this.getEvolutionHosts(next.player, def).map((host) => host.uid);
           if (validHostUids.length === 0) {
             this.players[next.player].hand.push(next.card);
@@ -691,8 +947,9 @@ export class DuelGame {
     const atkDef = this.getCardDef(atk);
     const defDef = this.getCardDef(def);
 
-    const atkPower = atkDef.power + (atkDef.powerAttacker || 0);
-    const defPower = defDef.power;
+    const atkPower =
+      atkDef.power + (atkDef.powerAttacker || 0) + (atk.temporaryPowerBonus || 0);
+    const defPower = defDef.power + (def.temporaryPowerBonus || 0);
 
     const atkSlayer = atkDef.keywords.includes('slayer');
     const defSlayer = defDef.keywords.includes('slayer');
@@ -728,6 +985,30 @@ export class DuelGame {
     if (this.phase !== 'MAIN' || this.activePlayer !== playerIdx || this.pending) {
       return { error: 'Cannot end turn right now.' };
     }
+    const p = this.players[playerIdx];
+    const returningCards = p.battle.filter((card) => card.recycleAtEndTurn);
+    if (returningCards.length > 0) {
+      const returningUids = new Set(returningCards.map((card) => card.uid));
+      p.battle = p.battle.filter((card) => !returningUids.has(card.uid));
+      for (const card of returningCards) {
+        delete card.recycleAtEndTurn;
+        card.tapped = false;
+        card.summoningSickness = false;
+        p.deck.push(card);
+      }
+      this.drawCards(playerIdx, returningCards.length);
+      this.addLog(`${returningCards.length} reduced-cost Joker(s) returned to the bottom of the deck.`);
+      if (this.phase === 'GAME_OVER') return { ok: true };
+    }
+
+    for (const card of p.battle) {
+      if (card.speedAttackerThisTurn) {
+        card.summoningSickness = true;
+        delete card.speedAttackerThisTurn;
+      }
+      delete card.temporaryPowerBonus;
+    }
+
     const nextPlayer = 1 - playerIdx;
     this.activePlayer = nextPlayer;
     this.turn += 1;
@@ -783,6 +1064,21 @@ export class DuelGame {
       return true;
     }
 
+    if (this.phase === 'STARTING_REVEAL') {
+      if (Date.now() < this.startingRevealUntil) return false;
+      this.advanceStartingReveal();
+      return true;
+    }
+
+    if (
+      this.phase === 'STARTING_ORDER_SELECT' &&
+      this.players[this.startingJankenWinner]?.isBot
+    ) {
+      const choice = Math.random() < 0.5 ? 'first' : 'second';
+      this.chooseStartingOrder(this.startingJankenWinner, choice);
+      return true;
+    }
+
     // 1. Handle bot pending prompts
     if (this.pending && this.players[this.pending.player].isBot) {
       const botIdx = this.pending.player;
@@ -811,6 +1107,11 @@ export class DuelGame {
 
       if (this.pending.type === 'SHIELD_SELECTION') {
         this.resolveShieldSelection(botIdx, this.pending.validShieldUids.slice(0, this.pending.breakCount));
+        return true;
+      }
+
+      if (this.pending.type === 'REVOLUTION_CHANGE') {
+        this.resolveRevolutionChange(botIdx, this.pending.validCardUids[0] || null);
         return true;
       }
 
@@ -853,7 +1154,9 @@ export class DuelGame {
         const def = this.getCardDef(c);
         return (
           this.canPayMana(botIdx, def) &&
-          (!isEvolutionCreature(def) || this.getEvolutionHosts(botIdx, def).length > 0)
+          (!isEvolutionCreature(def) ||
+            def.evolution?.optional ||
+            this.getEvolutionHosts(botIdx, def).length > 0)
         );
       })
       .sort((a, b) => this.getCardDef(b).cost - this.getCardDef(a).cost);
@@ -874,11 +1177,19 @@ export class DuelGame {
     }
 
     // Step C: Attack with ready creatures
-    const readyAttackers = bot.battle.filter((c) => !c.tapped && !c.summoningSickness);
+    const readyAttackers = bot.battle.filter(
+      (c) =>
+        this.getCardDef(c)?.type === 'creature' &&
+        !c.tapped &&
+        !c.summoningSickness
+    );
     if (readyAttackers.length > 0) {
       const atk = readyAttackers[0];
       const enemy = this.players[1 - botIdx];
-      const atkPow = this.getCardDef(atk).power + (this.getCardDef(atk).powerAttacker || 0);
+      const atkPow =
+        this.getCardDef(atk).power +
+        (this.getCardDef(atk).powerAttacker || 0) +
+        (atk.temporaryPowerBonus || 0);
       // Attack tapped enemy creature if we can beat it cleanly, else attack player
       const weakTapped = enemy.battle.find(
         (ec) => ec.tapped && this.getCardDef(ec).power < atkPow
@@ -919,6 +1230,12 @@ export class DuelGame {
       phase: this.phase,
       startingChoiceDone: this.startingChoices.map(Boolean),
       startingAttempt: this.startingAttempt,
+      startingReveal:
+        this.phase === 'STARTING_REVEAL' || this.phase === 'STARTING_ORDER_SELECT'
+          ? this.startingReveal
+          : null,
+      startingJankenWinner: this.startingJankenWinner,
+      startingOrderChoice: this.startingOrderChoice,
       winner: this.winner,
       winReason: this.winReason,
       logs: this.logs,
