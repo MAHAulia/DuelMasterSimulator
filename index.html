@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101827" />
+  <meta name="description" content="Play Duel Masters and Kaijudo in a 3D online card game." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <title>Duel Masters / Kaijudo 3D Online</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
@@ -14,7 +21,7 @@
   <div id="lobby-overlay" class="overlay">
     <div class="lobby-card">
       <div class="lobby-header">
-        <span class="badge-pill">THREE.JS + WEBSOCKET MULTIPLAYER</span>
+        <span class="badge-pill">THREE.JS + HTTP MULTIPLAYER</span>
         <h1>KAIJUDO / DUEL MASTERS 3D</h1>
         <p class="subtitle">Summon creatures, charge mana, break 5 shields, and duel online in 3D.</p>
       </div>
@@ -191,5 +198,10 @@
   </dialog>
 
   <script type="module" src="/src/main.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js'));
+    }
+  </script>
 </body>
 </html>
