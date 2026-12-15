@@ -4,6 +4,7 @@
   "description": "Online 3D Duel Masters / Kaijudo Trading Card Game built with Three.js and WebSockets",
   "type": "module",
   "scripts": {
+    "start": "node server/index.js",
     "dev": "concurrently \"node server/index.js\" \"vite\"",
     "server": "node server/index.js",
     "build": "vite build",
