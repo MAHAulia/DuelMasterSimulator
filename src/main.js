@@ -536,7 +536,22 @@ function renderSelectionActions() {
     updateHighlights();
   });
   selectionButtons.appendChild(btnCancel);
+  requestAnimationFrame(positionSelectionActions);
 }
+
+function positionSelectionActions() {
+  if (!selectedCard || window.innerWidth > 720) return;
+  const bounds = duelScene.getCardScreenBounds(selectedCard.entry.data.uid);
+  if (!bounds) return;
+
+  const halfWidth = selectionActions.offsetWidth / 2;
+  const left = Math.max(halfWidth + 8, Math.min(bounds.x, window.innerWidth - halfWidth - 8));
+  const bottom = Math.max(selectionActions.offsetHeight + 8, Math.min(bounds.top - 8, window.innerHeight - 8));
+  selectionActions.style.left = `${left}px`;
+  selectionActions.style.top = `${bottom}px`;
+}
+
+window.addEventListener('resize', positionSelectionActions);
 
 function updateHighlights() {
   if (!gameState) return;

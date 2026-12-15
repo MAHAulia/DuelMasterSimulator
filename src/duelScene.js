@@ -428,6 +428,33 @@ export class DuelScene {
     }
   }
 
+  getCardScreenBounds(uid) {
+    const entry = this.cardMeshes.get(uid);
+    if (!entry) return null;
+
+    entry.mesh.updateMatrixWorld(true);
+    this.camera.updateMatrixWorld(true);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const corners = [
+      [-CARD_W / 2, CARD_H / 2, -CARD_D / 2],
+      [CARD_W / 2, CARD_H / 2, -CARD_D / 2],
+      [-CARD_W / 2, CARD_H / 2, CARD_D / 2],
+      [CARD_W / 2, CARD_H / 2, CARD_D / 2]
+    ];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    for (const corner of corners) {
+      const point = entry.mesh.localToWorld(new THREE.Vector3(...corner)).project(this.camera);
+      const x = rect.left + (point.x + 1) * rect.width / 2;
+      const y = rect.top + (1 - point.y) * rect.height / 2;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+    }
+    return { x: (minX + maxX) / 2, top: minY };
+  }
+
   setSelection(selectedUid, highlightedUids = [], showAttackPad = false) {
     this.selectedUid = selectedUid;
     this.highlightedUids = new Set(highlightedUids);
