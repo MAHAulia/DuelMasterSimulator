@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Duel Masters / Kaijudo 3D",
+  "name": "Duel Masters 3D Online",
   "short_name": "Duel Masters 3D",
-  "description": "Play Duel Masters and Kaijudo in a 3D online card game.",
+  "description": "Build your deck and battle in Duel Masters 3D Online.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

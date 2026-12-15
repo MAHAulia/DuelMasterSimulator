@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getCardFrontTexture, getCardBackTexture, getBattlefieldTexture } from './cardTexture.js';
-import { CARDS, CIVILIZATIONS } from '../shared/cards.js';
+import { CARDS, CIVILIZATIONS, getCardCivilizations } from '../shared/cards.js';
 
 const CARD_W = 1.42;
 const CARD_H = 0.035;
@@ -548,8 +548,6 @@ export class DuelScene {
     this.deckStacks.opp.visible = opp.deckCount > 0;
     this.deckStacks.opp.scale.y = Math.max(0.15, opp.deckCount / 30);
 
-    let mulliganPlayer = null;
-
     // Handle lastEvent VFX
     if (state.lastEvent && state.lastEvent.id !== this._lastEventId) {
       this._lastEventId = state.lastEvent.id;
@@ -560,14 +558,10 @@ export class DuelScene {
       } else if (ev.type === 'summon') {
         const z = ev.player === meIdx ? 2.7 : -2.7;
         const def = CARDS[ev.cardId];
-        const col = def ? CIVILIZATIONS[def.civ].glow : 0x38bdf8;
+        const col = def
+          ? CIVILIZATIONS[getCardCivilizations(def)[0]]?.glow || 0x38bdf8
+          : 0x38bdf8;
         this.spawnVfxRing(0, z, col);
-      } else if (ev.type === 'mulligan') {
-        mulliganPlayer = ev.player;
-        for (const uid of ev.returnedUids) {
-          const entry = this.cardMeshes.get(uid);
-          if (entry) this._queueCardToDeck(uid, entry);
-        }
       }
     }
 
@@ -594,9 +588,7 @@ export class DuelScene {
           targetScale: new THREE.Vector3(1, 1, 1),
           data: cardData,
           zone,
-          isMine,
-          waitingForMulligan:
-            zone === 'hand' && mulliganPlayer !== null && isMine === (mulliganPlayer === meIdx)
+          isMine
         };
         this.cardMeshes.set(cardData.uid, entry);
       } else {
@@ -707,11 +699,6 @@ export class DuelScene {
     let cardsMoving = false;
 
     for (const [uid, entry] of this.cardMeshes.entries()) {
-      if (entry.waitingForMulligan) {
-        if (this.flyingCards.length > 0) continue;
-        entry.waitingForMulligan = false;
-      }
-
       const isDragged =
         this.dragState &&
         this.dragState.mode === 'hand' &&

@@ -1,4 +1,10 @@
-import { CARDS, CIVILIZATIONS, DECK_PRESETS } from '../shared/cards.js';
+import {
+  CARDS,
+  CIVILIZATIONS,
+  DECK_PRESETS,
+  getCardCivilizations,
+  isEvolutionCreature
+} from '../shared/cards.js';
 import { DeckBuilder, loadCustomDecks } from './deckBuilder.js';
 
 // DOM Elements
@@ -8,6 +14,7 @@ const playerNameInput = document.getElementById('player-name');
 const deckSelect = document.getElementById('deck-select');
 const deckDesc = document.getElementById('deck-desc');
 const btnPlayBot = document.getElementById('btn-play-bot');
+const btnTutorial = document.getElementById('btn-tutorial');
 const btnCreateRoom = document.getElementById('btn-create-room');
 const roomCodeInput = document.getElementById('room-code-input');
 const btnJoinRoom = document.getElementById('btn-join-room');
@@ -31,6 +38,14 @@ const btnFullscreenDuel = document.getElementById('btn-fullscreen-duel');
 const promptBanner = document.getElementById('prompt-banner');
 const promptText = document.getElementById('prompt-text');
 const promptActions = document.getElementById('prompt-actions');
+const tutorialGuide = document.getElementById('tutorial-guide');
+const tutorialProgressFill = document.getElementById('tutorial-progress-fill');
+const tutorialStepCount = document.getElementById('tutorial-step-count');
+const tutorialTitle = document.getElementById('tutorial-title');
+const tutorialDescription = document.getElementById('tutorial-description');
+const btnHideTutorial = document.getElementById('btn-hide-tutorial');
+const btnShowTutorial = document.getElementById('btn-show-tutorial');
+const btnStopTutorial = document.getElementById('btn-stop-tutorial');
 
 const cardInspector = document.getElementById('card-inspector');
 const selectionActions = document.getElementById('selection-actions');
@@ -119,7 +134,13 @@ populateDeckSelect();
 let clientId = null;
 let gameState = null;
 let selectedCard = null; // { entry, mode: 'hand' | 'attack' }
-let mulliganSelectedUids = new Set();
+let selectedShieldUids = [];
+let selectedShieldTriggerUids = [];
+let selectionPendingId = null;
+let tutorialActive = false;
+let tutorialHidden = false;
+let tutorialProgress = 0;
+let tutorialLastEventId = null;
 let toastTimer = null;
 
 function showToast(msg) {
@@ -325,7 +346,12 @@ async function ensureDuelScene() {
       if (zone === 'mana') {
         sendAction('charge_mana', { cardUid: entry.data.uid });
       } else if (zone === 'battle') {
-        sendAction('play_card', { cardUid: entry.data.uid });
+        const def = CARDS[entry.data.cardId];
+        if (isEvolutionCreature(def)) {
+          beginEvolutionSelection(entry);
+        } else {
+          sendAction('play_card', { cardUid: entry.data.uid });
+        }
       }
     },
     onDragAttackChange: (target, attackerEntry) => {
@@ -394,13 +420,27 @@ async function handleServerMessage(msg) {
     } else if (msg.type === 'duel_started') {
       await ensureDuelScene();
       duelScene.setPaused(false);
-      mulliganSelectedUids.clear();
+      selectedShieldUids = [];
+      selectedShieldTriggerUids = [];
+      selectionPendingId = null;
       waitingBanner.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
       hud.classList.remove('hidden');
+      renderTutorialGuide();
       positionLeaveDuelButton();
     } else if (msg.type === 'game_state') {
       gameState = msg.state;
+      const pending = gameState.pending;
+      const nextSelectionId =
+        pending && ['SHIELD_SELECTION', 'SHIELD_TRIGGER_ORDER'].includes(pending.type)
+          ? pending.id
+          : null;
+      if (nextSelectionId !== selectionPendingId) {
+        selectedShieldUids = [];
+        selectedShieldTriggerUids = [];
+        selectionPendingId = nextSelectionId;
+      }
+      updateTutorialProgress(gameState);
       renderGameState();
     } else if (msg.type === 'error') {
       showToast(msg.message);
@@ -429,8 +469,15 @@ function returnToLobby() {
   gameState = null;
   updateRotateScreenHint();
   selectedCard = null;
+  tutorialActive = false;
+  tutorialHidden = false;
+  duelLogPanel.classList.remove('collapsed');
+  btnToggleLog.setAttribute('aria-expanded', 'true');
+  logChevron.textContent = '▼';
   duelScene?.setPaused(true);
   duelScene?.setSelection(null, [], false);
+  tutorialGuide.classList.add('hidden');
+  btnShowTutorial.classList.add('hidden');
   hud.classList.add('hidden');
   waitingBanner.classList.add('hidden');
   lobbyOverlay.classList.remove('hidden');
@@ -454,6 +501,22 @@ btnOpenDeckBuilder.addEventListener('click', () => {
 
 // Lobby Events
 btnPlayBot.addEventListener('click', () => {
+  tutorialActive = false;
+  enterDuelDisplayMode();
+  sendAction('play_bot', {
+    name: playerNameInput.value.trim() || 'Duelist',
+    ...getSelectedDeckPayload()
+  });
+});
+
+btnTutorial.addEventListener('click', () => {
+  tutorialActive = true;
+  tutorialHidden = false;
+  tutorialProgress = 0;
+  tutorialLastEventId = null;
+  duelLogPanel.classList.add('collapsed');
+  btnToggleLog.setAttribute('aria-expanded', 'false');
+  logChevron.textContent = '▶';
   enterDuelDisplayMode();
   sendAction('play_bot', {
     name: playerNameInput.value.trim() || 'Duelist',
@@ -462,6 +525,7 @@ btnPlayBot.addEventListener('click', () => {
 });
 
 btnCreateRoom.addEventListener('click', () => {
+  tutorialActive = false;
   enterDuelDisplayMode();
   sendAction('create_room', {
     name: playerNameInput.value.trim() || 'Player 1',
@@ -472,6 +536,7 @@ btnCreateRoom.addEventListener('click', () => {
 btnJoinRoom.addEventListener('click', () => {
   const code = roomCodeInput.value.trim().toUpperCase();
   if (!code) return showToast('Enter a room code.');
+  tutorialActive = false;
   enterDuelDisplayMode();
   sendAction('join_room', {
     roomId: code,
@@ -488,6 +553,20 @@ btnCancelRoom.addEventListener('click', () => {
 });
 btnLeaveDuel.addEventListener('click', returnToLobby);
 btnGameOverLobby.addEventListener('click', returnToLobby);
+btnHideTutorial.addEventListener('click', () => {
+  tutorialHidden = true;
+  renderTutorialGuide();
+});
+btnShowTutorial.addEventListener('click', () => {
+  tutorialHidden = false;
+  renderTutorialGuide();
+});
+btnStopTutorial.addEventListener('click', () => {
+  tutorialActive = false;
+  tutorialHidden = false;
+  renderTutorialGuide();
+  showToast('Asisten tutorial ditutup. Duel tetap berjalan.');
+});
 
 btnEndTurn.addEventListener('click', () => {
   selectedCard = null;
@@ -535,7 +614,9 @@ function renderInspector(entry) {
   }
   const def = CARDS[entry.data.cardId];
   if (!def) return;
-  const civ = CIVILIZATIONS[def.civ];
+  const civilizations = getCardCivilizations(def).map((id) => CIVILIZATIONS[id]);
+  const civ = civilizations[0] || CIVILIZATIONS.fire;
+  const civLabel = civilizations.map((item) => `${item.symbol} ${item.name}`).join(' / ') || 'Colorless';
   const imgUrl = def.id.startsWith('dm_') && def.dataId ? `/api/card-img/${def.dataId}` : `/cards/${def.id}.webp`;
   cardInspector.className = 'inspector-card';
   cardInspector.innerHTML = `
@@ -544,10 +625,33 @@ function renderInspector(entry) {
       <span class="insp-name">${def.name}</span>
       <span class="insp-cost" style="border-color:${civ.color}">${def.cost}</span>
     </div>
-    <div class="insp-meta" style="color:${civ.accent}">${civ.symbol} ${civ.name} • ${def.race}</div>
+    <div class="insp-meta" style="color:${civ.accent}">${civLabel} • ${def.race}</div>
     ${def.type === 'creature' ? `<div class="insp-power">⚡ Power: ${def.power}${def.powerAttacker ? ` (+${def.powerAttacker} attacking)` : ''}</div>` : ''}
+    ${entry.data.evolutionStackSize ? `<div class="insp-meta">Evolution stack: ${entry.data.evolutionStackSize + 1} cards</div>` : ''}
     <div class="insp-text">${def.text}</div>
   `;
+}
+
+function getEvolutionHostUids(evolutionDef) {
+  const me = gameState?.players[gameState.viewerIndex];
+  if (!me || !evolutionDef) return [];
+  return me.battle
+    .filter((creature) => CARDS[creature.cardId]?.race === evolutionDef.race)
+    .map((creature) => creature.uid);
+}
+
+function beginEvolutionSelection(entry) {
+  const evolutionDef = CARDS[entry.data.cardId];
+  if (getEvolutionHostUids(evolutionDef).length === 0) {
+    showToast(`Kamu membutuhkan creature ras ${evolutionDef.race} di arena.`);
+    return;
+  }
+  selectedCard = { entry, mode: 'evolve' };
+  renderSelectionActions();
+  updateHighlights();
+  promptBanner.classList.remove('hidden');
+  promptActions.innerHTML = '';
+  promptText.textContent = `Pilih ${evolutionDef.race} milikmu di arena sebagai inang evolusi.`;
 }
 
 function handleCardClick(entry) {
@@ -555,13 +659,26 @@ function handleCardClick(entry) {
   const meIdx = gameState.viewerIndex;
   const p = gameState.pending;
 
-  // 0. Handle opening card exchange
-  if (gameState.phase === 'MULLIGAN') {
-    if (!gameState.mulliganDone?.[meIdx] && entry.isMine && entry.zone === 'hand') {
-      if (mulliganSelectedUids.has(entry.data.uid)) {
-        mulliganSelectedUids.delete(entry.data.uid);
+  if (p && p.player === meIdx && p.type === 'SHIELD_SELECTION') {
+    if (p.validShieldUids.includes(entry.data.uid) && entry.zone === 'shields') {
+      const selectedIndex = selectedShieldUids.indexOf(entry.data.uid);
+      if (selectedIndex === -1 && selectedShieldUids.length < p.breakCount) {
+        selectedShieldUids.push(entry.data.uid);
+      } else if (selectedIndex !== -1) {
+        selectedShieldUids.splice(selectedIndex, 1);
+      }
+      renderGameState();
+    }
+    return;
+  }
+
+  if (p && p.player === meIdx && p.type === 'SHIELD_TRIGGER_ORDER') {
+    if (entry.isMine && entry.zone === 'hand' && p.validTriggerUids.includes(entry.data.uid)) {
+      const selectedIndex = selectedShieldTriggerUids.indexOf(entry.data.uid);
+      if (selectedIndex === -1) {
+        selectedShieldTriggerUids.push(entry.data.uid);
       } else {
-        mulliganSelectedUids.add(entry.data.uid);
+        selectedShieldTriggerUids.splice(selectedIndex, 1);
       }
       renderGameState();
     }
@@ -577,6 +694,13 @@ function handleCardClick(entry) {
     }
   }
 
+  if (p && p.player === meIdx && p.type === 'EVOLUTION_CHOICE') {
+    if (entry.isMine && entry.zone === 'battle' && p.validHostUids.includes(entry.data.uid)) {
+      sendAction('resolve_evolution', { hostUid: entry.data.uid });
+      return;
+    }
+  }
+
   // 2. Handle Pending Blocker Selection
   if (p && p.player === meIdx && p.type === 'BLOCKER_CHOICE') {
     if (p.validBlockers.includes(entry.data.uid)) {
@@ -586,6 +710,24 @@ function handleCardClick(entry) {
   }
 
   if (gameState.activePlayer !== meIdx || p) return;
+
+  if (selectedCard?.mode === 'evolve') {
+    if (entry.isMine && entry.zone === 'battle') {
+      const evolutionDef = CARDS[selectedCard.entry.data.cardId];
+      if (CARDS[entry.data.cardId]?.race !== evolutionDef.race) {
+        showToast(`Pilih creature dengan ras ${evolutionDef.race}.`);
+        return;
+      }
+      sendAction('play_card', {
+        cardUid: selectedCard.entry.data.uid,
+        evolutionHostUid: entry.data.uid
+      });
+      selectedCard = null;
+      renderSelectionActions();
+      updateHighlights();
+    }
+    return;
+  }
 
   // 3. If we already selected an attacker, check if clicking a tapped enemy creature
   if (selectedCard && selectedCard.mode === 'attack' && !entry.isMine && entry.zone === 'battle' && entry.data.tapped) {
@@ -649,12 +791,21 @@ function renderSelectionActions() {
   if (mode === 'hand') {
     const btnPlay = document.createElement('button');
     btnPlay.className = 'btn btn-primary btn-sm';
-    btnPlay.textContent = `${def.type === 'creature' ? 'Summon' : 'Cast'} (${def.cost} Mana)`;
+    const isEvolution = isEvolutionCreature(def);
+    const evolutionHosts = isEvolution ? getEvolutionHostUids(def) : [];
+    btnPlay.textContent = isEvolution
+      ? `Choose Evolution Host (${def.cost} Mana)`
+      : `${def.type === 'creature' ? 'Summon' : 'Cast'} (${def.cost} Mana)`;
+    btnPlay.disabled = isEvolution && evolutionHosts.length === 0;
     btnPlay.addEventListener('click', () => {
-      sendAction('play_card', { cardUid: entry.data.uid });
-      selectedCard = null;
-      renderSelectionActions();
-      updateHighlights();
+      if (isEvolution) {
+        beginEvolutionSelection(entry);
+      } else {
+        sendAction('play_card', { cardUid: entry.data.uid });
+        selectedCard = null;
+        renderSelectionActions();
+        updateHighlights();
+      }
     });
     selectionButtons.appendChild(btnPlay);
 
@@ -677,6 +828,19 @@ function renderSelectionActions() {
     btnAtkPlayer.textContent = oppShields > 0 ? '⚔️ Attack Opponent Shields' : '🏆 Direct Attack (Win!)';
     btnAtkPlayer.addEventListener('click', handleAttackPlayerClick);
     selectionButtons.appendChild(btnAtkPlayer);
+  }
+
+  if (mode === 'evolve') {
+    const cancel = document.createElement('button');
+    cancel.className = 'btn btn-secondary btn-sm';
+    cancel.textContent = 'Cancel Evolution';
+    cancel.addEventListener('click', () => {
+      selectedCard = { entry, mode: 'hand' };
+      renderSelectionActions();
+      updateHighlights();
+      promptBanner.classList.add('hidden');
+    });
+    selectionButtons.appendChild(cancel);
   }
 
   const btnCancel = document.createElement('button');
@@ -726,11 +890,6 @@ function updateHighlights() {
   const opp = gameState.players[1 - meIdx];
   const p = gameState.pending;
 
-  if (gameState.phase === 'MULLIGAN') {
-    duelScene.setSelection(null, [...mulliganSelectedUids], false);
-    return;
-  }
-
   if (p && p.player === meIdx) {
     if (p.type === 'SELECT_TARGET') {
       duelScene.setSelection(null, p.validTargets.map((t) => t.uid), false);
@@ -738,6 +897,18 @@ function updateHighlights() {
     }
     if (p.type === 'BLOCKER_CHOICE') {
       duelScene.setSelection(null, p.validBlockers, false);
+      return;
+    }
+    if (p.type === 'EVOLUTION_CHOICE') {
+      duelScene.setSelection(null, p.validHostUids, false);
+      return;
+    }
+    if (p.type === 'SHIELD_SELECTION') {
+      duelScene.setSelection(null, p.validShieldUids, false);
+      return;
+    }
+    if (p.type === 'SHIELD_TRIGGER_ORDER') {
+      duelScene.setSelection(null, p.validTriggerUids, false);
       return;
     }
   }
@@ -748,7 +919,137 @@ function updateHighlights() {
     return;
   }
 
+  if (selectedCard?.mode === 'evolve') {
+    const evolutionDef = CARDS[selectedCard.entry.data.cardId];
+    duelScene.setSelection(selectedCard.entry.data.uid, getEvolutionHostUids(evolutionDef), false);
+    return;
+  }
+
   duelScene.setSelection(selectedCard ? selectedCard.entry.data.uid : null, [], false);
+}
+
+function updateTutorialProgress(state) {
+  if (!tutorialActive) return;
+  const meIdx = state.viewerIndex;
+  const event = state.lastEvent;
+
+  if (state.phase !== 'STARTING_PLAYER' && tutorialProgress === 0) {
+    tutorialProgress = 1;
+  }
+
+  if (!event || event.id === tutorialLastEventId) return;
+  tutorialLastEventId = event.id;
+
+  if (tutorialProgress === 1 && event.type === 'charge_mana' && event.player === meIdx) {
+    tutorialProgress = 2;
+  } else if (
+    tutorialProgress === 2 &&
+    ['summon', 'spell'].includes(event.type) &&
+    event.player === meIdx
+  ) {
+    tutorialProgress = 3;
+  } else if (
+    tutorialProgress === 3 &&
+    event.type === 'attack_declare' &&
+    event.attackerPlayer === meIdx &&
+    event.targetType === 'player'
+  ) {
+    tutorialProgress = 4;
+  } else if (tutorialProgress === 4 && event.type === 'shield_break') {
+    tutorialProgress = 5;
+  } else if (
+    tutorialProgress === 5 &&
+    event.type === 'turn_start' &&
+    event.player !== meIdx
+  ) {
+    tutorialProgress = 6;
+  } else if (
+    tutorialProgress === 6 &&
+    event.type === 'turn_start' &&
+    event.player === meIdx
+  ) {
+    tutorialProgress = 7;
+  }
+}
+
+function renderTutorialGuide() {
+  const showGuide = tutorialActive && !tutorialHidden;
+  tutorialGuide.classList.toggle('hidden', !showGuide);
+  btnShowTutorial.classList.toggle('hidden', !tutorialActive || !tutorialHidden);
+  btnEndTurn.classList.remove('tutorial-focus');
+  if (!showGuide || !gameState) return;
+
+  const meIdx = gameState.viewerIndex;
+  const me = gameState.players[meIdx];
+  const isMyTurn = gameState.activePlayer === meIdx && gameState.phase === 'MAIN';
+  const pending = gameState.pending;
+  const readyCreature = me.battle.some((card) => !card.tapped && !card.summoningSickness);
+  const lessons = [
+    {
+      title: 'Tentukan pemain pertama',
+      description: 'Pilih Batu, Gunting, atau Kertas. Pemenang Janken bermain lebih dulu; jika seri, pilih lagi.'
+    },
+    {
+      title: isMyTurn ? 'Isi Mana' : 'Amati giliran lawan',
+      description: isMyTurn
+        ? 'Pindahkan satu kartu dari tangan ke zona Mana. Mana membayar biaya kartu, dan tiap giliran kamu dapat mengisi satu kartu.'
+        : 'Pemain pertama tidak mengambil kartu pada giliran pertamanya. Tunggu lawan menyelesaikan giliran pembuka.'
+    },
+    {
+      title: isMyTurn ? 'Mainkan kartu' : 'Tunggu giliranmu',
+      description: isMyTurn
+        ? 'Pilih creature atau spell yang mampu kamu bayar. Seret ke arena, atau pilih kartu lalu gunakan aksi yang tersedia.'
+        : 'Perhatikan lawan memainkan kartu. Setelah gilirannya selesai, isi Mana dan mainkan kartu milikmu.'
+    },
+    {
+      title: isMyTurn ? 'Serang lawan' : 'Tunggu kesempatan menyerang',
+      description: isMyTurn
+        ? readyCreature
+          ? 'Pilih creature yang siap menyerang, lalu arahkan serangan ke pemain lawan untuk menargetkan shield.'
+          : 'Creature yang baru dimainkan biasanya belum bisa menyerang pada giliran ini. Akhiri giliran; creature yang bertahan akan siap pada giliran berikutnya.'
+        : 'Serangan hanya bisa dilakukan pada giliran pemiliknya. Creature yang baru dipanggil biasanya menunggu satu giliran.'
+    },
+    {
+      title: 'Shield dan S-Trigger',
+      description:
+        pending?.type === 'SHIELD_SELECTION' && pending.player === meIdx
+          ? `Pilih ${pending.breakCount} shield lawan yang disorot, lalu konfirmasi. Shield yang di-break masuk ke tangan.`
+          : pending?.type === 'SHIELD_TRIGGER_ORDER' && pending.player === meIdx
+            ? 'Pilih S-Trigger dari kartu yang baru didapat dan susun urutannya. Kartu yang tidak dipilih tetap di tangan.'
+            : 'Shield yang di-break masuk ke tangan sebelum S-Trigger dideklarasikan. S-Trigger dapat digunakan gratis; ikuti prompt yang muncul.'
+    },
+    {
+      title: isMyTurn ? 'Akhiri giliran' : 'Giliran berganti',
+      description: isMyTurn
+        ? 'Tekan Akhiri Giliran setelah selesai. Pada giliran berikutnya Mana di-untap dan kamu mengambil satu kartu.'
+        : 'Saat giliran kembali kepadamu, Mana akan di-untap dan kamu mengambil satu kartu. Creature yang sudah di arena dapat menyerang.'
+    }
+  ];
+
+  const complete = tutorialProgress >= lessons.length + 1;
+  const lessonIndex = Math.min(tutorialProgress, lessons.length - 1);
+  const lesson = lessons[lessonIndex];
+  tutorialStepCount.textContent = complete
+    ? 'TUTORIAL SELESAI'
+    : `LANGKAH ${lessonIndex + 1} / ${lessons.length}`;
+  tutorialProgressFill.style.width = `${Math.min(100, (tutorialProgress / lessons.length) * 100)}%`;
+
+  if (gameState.phase === 'GAME_OVER' && !complete) {
+    tutorialStepCount.textContent = 'DUEL BERAKHIR';
+    tutorialTitle.textContent = 'Latihan selesai';
+    tutorialDescription.textContent = 'Duel berakhir sebelum semua langkah dicoba. Kamu bisa memulai tutorial lagi dari halaman awal.';
+  } else if (complete) {
+    tutorialTitle.textContent = 'Dasar duel sudah dikuasai!';
+    tutorialDescription.textContent = 'Kamu sudah mencoba alur dasar duel. Lanjutkan bermain bebas, atau tekan “Keluar dari tutorial” untuk menutup asisten.';
+  } else {
+    tutorialTitle.textContent = lesson.title;
+    tutorialDescription.textContent = lesson.description;
+  }
+
+  btnEndTurn.classList.toggle(
+    'tutorial-focus',
+    isMyTurn && ((tutorialProgress === 3 && !readyCreature) || tutorialProgress === 5)
+  );
 }
 
 function renderGameState() {
@@ -772,66 +1073,80 @@ function renderGameState() {
   oppNameEl.textContent = opp.name;
   oppStatsEl.textContent = `🛡️ ${opp.shields.length} | 💎 ${countMana(opp.mana)} | 📚 ${opp.deckCount}`;
 
-  const isMyTurn = gameState.activePlayer === meIdx;
-  turnBadge.textContent = `TURN ${gameState.turn} • ${isMyTurn ? 'YOUR TURN' : `${opp.name.toUpperCase()}'S TURN`}`;
+  const isMyTurn = gameState.phase === 'MAIN' && gameState.activePlayer === meIdx;
+  turnBadge.textContent =
+    gameState.phase === 'STARTING_PLAYER'
+      ? 'JANKEN • TENTUKAN PEMAIN PERTAMA'
+      : `TURN ${gameState.turn} • ${isMyTurn ? 'GILIRANMU' : `${opp.name.toUpperCase()}'S TURN`}`;
   turnBadge.className = isMyTurn ? 'turn-badge' : 'turn-badge opp-turn';
   roomBadge.textContent = `ROOM: ${gameState.roomId}`;
 
   btnEndTurn.disabled =
     gameState.phase !== 'MAIN' || !isMyTurn || !!gameState.pending;
+  renderTutorialGuide();
 
-  // Render opening card exchange or pending prompts
+  // Render starting-player selection or pending prompts
   const p = gameState.pending;
-  if (gameState.phase === 'MULLIGAN') {
+  if (gameState.phase === 'STARTING_PLAYER') {
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
-    if (!gameState.mulliganDone?.[meIdx]) {
-      const count = mulliganSelectedUids.size;
-      promptText.textContent = `🔄 Tukar Kartu: Pilih kartu di tangan untuk ditukar kembali (${count} dipilih)`;
-      const btnSubmit = document.createElement('button');
-      btnSubmit.className = 'btn btn-primary btn-sm';
-      btnSubmit.textContent = count > 0 ? `Tukar & Ambil Lagi (${count})` : 'Simpan Kartu';
-      btnSubmit.addEventListener('click', () => {
-        const uids = [...mulliganSelectedUids];
-        mulliganSelectedUids.clear();
-        sendAction('submit_mulligan', { cardUids: uids });
-      });
-      promptActions.appendChild(btnSubmit);
+    if (!gameState.startingChoiceDone?.[meIdx]) {
+      promptText.textContent = `Pilih Janken. Pemenangnya bermain pertama; ronde seri akan diulang.`;
+      for (const [choice, label] of [['rock', 'Batu'], ['scissors', 'Gunting'], ['paper', 'Kertas']]) {
+        const button = document.createElement('button');
+        button.className = 'btn btn-primary btn-sm';
+        button.textContent = label;
+        button.addEventListener('click', () => sendAction('choose_starting_player', { choice }));
+        promptActions.appendChild(button);
+      }
     } else {
-      promptText.textContent = `Menunggu ${opp.name} menyelesaikan tukar kartu...`;
+      promptText.textContent = `Menunggu ${opp.name} memilih Janken...`;
     }
   } else if (p && p.player === meIdx) {
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
 
     if (p.type === 'SELECT_TARGET') {
-      promptText.textContent = `${p.cardName}: Click a highlighted creature on the 3D board!`;
+      promptText.textContent = `${p.cardName}: klik creature yang disorot di arena.`;
+    } else if (p.type === 'EVOLUTION_CHOICE') {
+      promptText.textContent = `${p.cardName}: pilih host evolusi yang disorot, atau tambahkan kartu ke tangan.`;
+      const btnAddToHand = document.createElement('button');
+      btnAddToHand.className = 'btn btn-secondary btn-sm';
+      btnAddToHand.textContent = 'Tambahkan ke Tangan';
+      btnAddToHand.addEventListener('click', () => sendAction('resolve_evolution', {}));
+      promptActions.appendChild(btnAddToHand);
     } else if (p.type === 'BLOCKER_CHOICE') {
-      promptText.textContent = 'Opponent is attacking! Click a highlighted Blocker to intercept, or Pass:';
+      promptText.textContent = 'Lawan sedang menyerang! Pilih blocker atau lewati:';
       const btnPass = document.createElement('button');
       btnPass.className = 'btn btn-ghost btn-sm';
       btnPass.style.background = '#0f172a';
-      btnPass.textContent = 'Do Not Block';
+      btnPass.textContent = 'Jangan Block';
       btnPass.addEventListener('click', () => sendAction('resolve_blocker', { blockerUid: null }));
       promptActions.appendChild(btnPass);
-    } else if (p.type === 'SHIELD_TRIGGER') {
-      promptText.textContent = `SHIELD TRIGGER! Cast/Summon ${p.card.def.name} for FREE?`;
-      const btnCast = document.createElement('button');
-      btnCast.className = 'btn btn-primary btn-sm';
-      btnCast.textContent = 'Use Trigger!';
-      btnCast.addEventListener('click', () => sendAction('resolve_shield_trigger', { useTrigger: true }));
-
-      const btnSkip = document.createElement('button');
-      btnSkip.className = 'btn btn-ghost btn-sm';
-      btnSkip.style.background = '#0f172a';
-      btnSkip.textContent = 'Add to Hand';
-      btnSkip.addEventListener('click', () => sendAction('resolve_shield_trigger', { useTrigger: false }));
-      promptActions.append(btnCast, btnSkip);
+    } else if (p.type === 'SHIELD_SELECTION') {
+      promptText.textContent = `Pilih ${p.breakCount} shield untuk di-break (${selectedShieldUids.length}/${p.breakCount}).`;
+      const btnConfirm = document.createElement('button');
+      btnConfirm.className = 'btn btn-primary btn-sm';
+      btnConfirm.textContent = 'Konfirmasi Shield';
+      btnConfirm.disabled = selectedShieldUids.length !== p.breakCount;
+      btnConfirm.addEventListener('click', () =>
+        sendAction('resolve_shield_selection', { shieldUids: [...selectedShieldUids] })
+      );
+      promptActions.appendChild(btnConfirm);
+    } else if (p.type === 'SHIELD_TRIGGER_ORDER') {
+      promptText.textContent = `Klik S-Trigger yang ingin digunakan sesuai urutan (${selectedShieldTriggerUids.length} dipilih). Yang tidak dipilih masuk ke tangan.`;
+      const btnConfirm = document.createElement('button');
+      btnConfirm.className = 'btn btn-primary btn-sm';
+      btnConfirm.textContent = 'Selesaikan Deklarasi';
+      btnConfirm.addEventListener('click', () =>
+        sendAction('resolve_shield_triggers', { cardUids: [...selectedShieldTriggerUids] })
+      );
+      promptActions.appendChild(btnConfirm);
     }
   } else if (p && p.player !== meIdx) {
     promptBanner.classList.remove('hidden');
     promptActions.innerHTML = '';
-    promptText.textContent = `Waiting for ${opp.name} to respond...`;
+    promptText.textContent = `Menunggu ${opp.name} merespons...`;
   } else {
     promptBanner.classList.add('hidden');
   }

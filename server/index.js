@@ -5,17 +5,19 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DuelGame } from './gameEngine.js';
-import { CARDS, DECK_PRESETS } from '../shared/cards.js';
+import { DECK_PRESETS, validateDeck } from '../shared/cards.js';
 
 function sanitizeCustomDeck(cards) {
-  if (!Array.isArray(cards) || cards.length !== 40) return null;
-  const counts = {};
-  for (const id of cards) {
-    if (!CARDS[id]) return null;
-    counts[id] = (counts[id] || 0) + 1;
-    if (counts[id] > 4) return null;
+  return validateDeck(cards) ? null : cards;
+}
+
+function getCustomDeckOrReportError(ws, cards) {
+  if (cards == null) return null;
+  const deck = sanitizeCustomDeck(cards);
+  if (!deck) {
+    send(ws, 'error', { message: 'Deck khusus harus berisi tepat 40 kartu valid, maksimal 4 salinan per kartu.' });
   }
-  return cards;
+  return deck;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +140,8 @@ function scheduleBotIfNeeded(room) {
   if (!room.game || room.game.phase === 'GAME_OVER') return;
   const g = room.game;
   const needsBot =
+    (g.phase === 'STARTING_PLAYER' &&
+      g.players.some((player, idx) => player.isBot && !g.startingChoices[idx])) ||
     (g.pending && g.players[g.pending.player]?.isBot) ||
     (!g.pending && g.players[g.activePlayer]?.isBot);
 
@@ -163,7 +167,8 @@ function handleMessage(ws, msg) {
 
     if (type === 'create_room') {
       const roomId = makeRoomId();
-      const customDeck = sanitizeCustomDeck(msg.customDeck);
+      const customDeck = getCustomDeckOrReportError(ws, msg.customDeck);
+      if (msg.customDeck != null && !customDeck) return;
       const room = {
         id: roomId,
         sockets: [ws, null],
@@ -198,8 +203,9 @@ function handleMessage(ws, msg) {
         send(ws, 'error', { message: `Room "${code}" is already full.` });
         return;
       }
+      const customDeck = getCustomDeckOrReportError(ws, msg.customDeck);
+      if (msg.customDeck != null && !customDeck) return;
       room.sockets[1] = ws;
-      const customDeck = sanitizeCustomDeck(msg.customDeck);
       room.playersMeta[1] = {
         name: msg.name || 'Player 2',
         deckId: msg.deckId || 'water_light',
@@ -221,7 +227,8 @@ function handleMessage(ws, msg) {
       const roomId = `BOT-${makeRoomId()}`;
       const botDeckChoices = Object.keys(DECK_PRESETS);
       const botDeck = msg.botDeckId || botDeckChoices[Math.floor(Math.random() * botDeckChoices.length)];
-      const customDeck = sanitizeCustomDeck(msg.customDeck);
+      const customDeck = getCustomDeckOrReportError(ws, msg.customDeck);
+      if (msg.customDeck != null && !customDeck) return;
       const room = {
         id: roomId,
         sockets: [ws, null],
@@ -232,7 +239,7 @@ function handleMessage(ws, msg) {
             customDeck,
             isBot: false
           },
-          { name: 'Kaijudo AI', deckId: botDeck, isBot: true }
+          { name: 'Duel Masters AI', deckId: botDeck, isBot: true }
         ],
         game: null,
         botTimer: null
@@ -259,12 +266,14 @@ function handleMessage(ws, msg) {
     const pIdx = ws.playerIndex;
     let res = { error: 'Unknown action' };
 
-    if (type === 'submit_mulligan') res = g.submitMulligan(pIdx, msg.cardUids);
+    if (type === 'choose_starting_player') res = g.chooseStartingPlayer(pIdx, msg.choice);
     else if (type === 'charge_mana') res = g.chargeMana(pIdx, msg.cardUid);
-    else if (type === 'play_card') res = g.playCard(pIdx, msg.cardUid);
+    else if (type === 'play_card') res = g.playCard(pIdx, msg.cardUid, false, msg.evolutionHostUid);
     else if (type === 'declare_attack') res = g.declareAttack(pIdx, msg.attackerUid, msg.targetType, msg.targetUid);
     else if (type === 'resolve_blocker') res = g.resolveBlocker(pIdx, msg.blockerUid);
-    else if (type === 'resolve_shield_trigger') res = g.resolveShieldTrigger(pIdx, !!msg.useTrigger);
+    else if (type === 'resolve_shield_selection') res = g.resolveShieldSelection(pIdx, msg.shieldUids);
+    else if (type === 'resolve_shield_triggers') res = g.resolveShieldTriggers(pIdx, msg.cardUids);
+    else if (type === 'resolve_evolution') res = g.resolveEvolution(pIdx, msg.hostUid);
     else if (type === 'resolve_target') res = g.resolveTarget(pIdx, msg.targetUid);
     else if (type === 'end_turn') res = g.endTurn(pIdx);
 
@@ -294,6 +303,6 @@ function cleanupSocket(ws) {
 }
 
 server.listen(PORT, () => {
-  console.log(`Duel Master Kaijudo 3D Server listening on http://localhost:${PORT}`);
+  console.log(`Duel Masters 3D server listening on http://localhost:${PORT}`);
   console.log('Game sessions use HTTP polling.');
 });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARDS, CIVILIZATIONS } from '../shared/cards.js';
+import { CARDS, CIVILIZATIONS, getCardCivilizations } from '../shared/cards.js';
 
 const frontCache = new Map();
 let backTextureCache = null;
@@ -164,7 +164,7 @@ export function getCardFrontTexture(cardId) {
   const def = CARDS[cardId];
   if (!def) return getCardBackTexture();
 
-  const civ = CIVILIZATIONS[def.civ];
+  const civ = CIVILIZATIONS[getCardCivilizations(def)[0]] || CIVILIZATIONS.fire;
   const W = 512;
   const H = 720;
   const canvas = document.createElement('canvas');

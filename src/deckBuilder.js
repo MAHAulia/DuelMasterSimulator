@@ -1,4 +1,4 @@
-import { CARDS, CIVILIZATIONS } from '../shared/cards.js';
+import { CARDS, CIVILIZATIONS, getCardCivilizations, validateDeck } from '../shared/cards.js';
 
 const STORAGE_KEY = 'duelmaster_custom_decks';
 const PAGE_SIZE = 48;
@@ -73,14 +73,19 @@ export class DeckBuilder {
 
     this.btnAutoFill.addEventListener('click', () => {
       const pool = this.filtered.length > 0 ? this.filtered : this.allCards;
-      const counts = this._getCounts();
+      const counts = new Map();
+      for (const id of this.deckCards) {
+        const name = CARDS[id]?.name.trim().toLocaleLowerCase();
+        if (name) counts.set(name, (counts.get(name) || 0) + 1);
+      }
       let guard = 0;
       while (this.deckCards.length < 40 && guard < 500) {
         guard++;
         const pick = pool[Math.floor(Math.random() * pool.length)];
-        if ((counts[pick.id] || 0) < 4) {
+        const name = pick.name.trim().toLocaleLowerCase();
+        if ((counts.get(name) || 0) < 4) {
           this.deckCards.push(pick.id);
-          counts[pick.id] = (counts[pick.id] || 0) + 1;
+          counts.set(name, (counts.get(name) || 0) + 1);
         }
       }
       this._renderDeck();
@@ -92,8 +97,9 @@ export class DeckBuilder {
     });
 
     this.btnSave.addEventListener('click', () => {
-      if (this.deckCards.length !== 40) {
-        this.onNotify(`Deck must have exactly 40 cards (currently ${this.deckCards.length}).`);
+      const deckError = validateDeck(this.deckCards);
+      if (deckError) {
+        this.onNotify(deckError);
         return;
       }
       const name = this.deckNameInput.value.trim() || 'My Custom Deck';
@@ -148,7 +154,7 @@ export class DeckBuilder {
     const type = this.typeSelect.value;
 
     this.filtered = this.allCards.filter((c) => {
-      if (civ && c.civ !== civ) return false;
+      if (civ && !getCardCivilizations(c).includes(civ)) return false;
       if (type && c.type !== type) return false;
       if (q && !c.name.toLowerCase().includes(q) && !(c.race || '').toLowerCase().includes(q)) return false;
       return true;
@@ -165,8 +171,11 @@ export class DeckBuilder {
       this.onNotify('Deck is already full (40/40 cards).');
       return;
     }
-    const counts = this._getCounts();
-    if ((counts[cardId] || 0) >= 4) {
+    const cardName = CARDS[cardId]?.name.trim().toLocaleLowerCase();
+    const copiesByName = this.deckCards.filter(
+      (id) => CARDS[id]?.name.trim().toLocaleLowerCase() === cardName
+    ).length;
+    if (copiesByName >= 4) {
       this.onNotify('Maximum 4 copies of a card allowed.');
       return;
     }
@@ -193,7 +202,8 @@ export class DeckBuilder {
 
     this.gridEl.innerHTML = '';
     for (const c of slice) {
-      const civ = CIVILIZATIONS[c.civ] || CIVILIZATIONS.fire;
+      const civs = getCardCivilizations(c).map((id) => CIVILIZATIONS[id]);
+      const civ = civs[0] || CIVILIZATIONS.fire;
       const tile = document.createElement('div');
       tile.className = 'db-card-tile';
       tile.style.borderColor = civ.color;
@@ -201,7 +211,7 @@ export class DeckBuilder {
         <img src="${this._getCardImgUrl(c)}" alt="${c.name}" loading="lazy" />
         <div class="db-card-meta">
           <div class="db-card-name" title="${c.name}">${c.name}</div>
-          <div class="db-card-sub">${civ.symbol} ${c.cost} • ${c.type === 'creature' ? `${c.power}` : 'Spell'}</div>
+          <div class="db-card-sub">${civs.map((item) => item.symbol).join('')} ${c.cost} • ${c.type === 'creature' ? `${c.power}` : 'Spell'}</div>
         </div>
       `;
       tile.addEventListener('click', () => this._addCard(c.id));
@@ -225,7 +235,7 @@ export class DeckBuilder {
     for (const id of uniqueIds) {
       const c = CARDS[id];
       if (!c) continue;
-      const civ = CIVILIZATIONS[c.civ] || CIVILIZATIONS.fire;
+      const civ = CIVILIZATIONS[getCardCivilizations(c)[0]] || CIVILIZATIONS.fire;
       const row = document.createElement('div');
       row.className = 'db-deck-row';
       row.innerHTML = `

@@ -54,6 +54,31 @@ export const CIVILIZATIONS = {
 
 export const CARDS = allCards;
 
+export function isEvolutionCreature(card) {
+  return card?.type === 'creature' && /\bEvolution Creature\b/i.test(card.text || '');
+}
+
+export function getCardCivilizations(card) {
+  const civilizations = Array.isArray(card?.civ) ? card.civ : [card?.civ];
+  return civilizations.filter((civ) => typeof civ === 'string' && CIVILIZATIONS[civ]);
+}
+
+export function validateDeck(cardIds) {
+  if (!Array.isArray(cardIds) || cardIds.length !== 40) {
+    return 'A deck must contain exactly 40 cards.';
+  }
+
+  const counts = new Map();
+  for (const id of cardIds) {
+    if (!CARDS[id]) return `Unknown card: ${id}.`;
+    const cardName = CARDS[id].name.trim().toLocaleLowerCase();
+    const count = (counts.get(cardName) || 0) + 1;
+    if (count > 4) return `A deck cannot contain more than 4 copies of ${CARDS[id].name}.`;
+    counts.set(cardName, count);
+  }
+  return null;
+}
+
 // Build a curated 40-card Classic Set (DM-01..DM-06) showcase deck from the imported database
 const classicShowcaseIds = Object.values(allCards)
   .filter((c) => c.type === 'creature' && c.cost >= 2 && c.cost <= 6 && ['DM-01', 'DM-02', 'DM-03', 'DM-04'].includes(c.set))
@@ -127,5 +152,22 @@ export const DECK_PRESETS = {
     name: 'DM Classic Showcase (2,636 Card DB)',
     description: '40-card showcase featuring classic DM-01 to DM-04 creatures from the full database.',
     cards: classicShowcaseIds
+  },
+  crystal_surge: {
+    id: 'crystal_surge',
+    name: 'Crystal Surge (Evolution)',
+    description: '40-card classic demo built around Liquid People Evolution Creatures.',
+    cards: [
+      ...Array(4).fill('dm_0703_crystal_spinslicer'),
+      ...Array(4).fill('dm_0122_crystal_paladin'),
+      ...Array(4).fill('aqua_hulcus'),
+      ...Array(4).fill('aqua_guard'),
+      ...Array(4).fill('dm_0035_aqua_soldier'),
+      ...Array(4).fill('dm_0036_aqua_vehicle'),
+      ...Array(4).fill('dm_0265_aqua_jolter'),
+      ...Array(4).fill('spiral_gate'),
+      ...Array(4).fill('cyber_brain'),
+      ...Array(4).fill('aqua_surfer')
+    ]
   }
 };

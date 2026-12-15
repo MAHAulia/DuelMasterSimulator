@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#101827" />
-  <meta name="description" content="Play Duel Masters and Kaijudo in a 3D online card game." />
+  <meta name="description" content="Build your deck and battle in Duel Masters 3D Online." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <title>Duel Masters / Kaijudo 3D Online</title>
+  <title>Duel Masters 3D Online</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -36,8 +36,13 @@
   <div id="lobby-overlay" class="overlay">
     <div class="lobby-card">
       <div class="lobby-header">
-        <h1>KAIJUDO / DUEL MASTERS 3D</h1>
-        <p class="subtitle">Summon creatures, charge mana, break 5 shields, and duel online in 3D.</p>
+        <div class="lobby-brand-mark">
+          <img src="/icons/duel-masters-logo.png" alt="Logo Duel Masters" />
+        </div>
+        <p class="lobby-eyebrow">TRADING CARD BATTLE · 3D ONLINE</p>
+        <h1>DUEL MASTERS</h1>
+        <p class="lobby-edition">3D ONLINE ARENA</p>
+        <p class="subtitle">Bangun deck-mu. Susun strategi. Menangkan duel.</p>
         <button id="btn-install-app" class="btn btn-secondary install-app-btn" type="button">⬇ Install App</button>
         <p id="install-app-help" class="install-app-help hidden" role="status"></p>
       </div>
@@ -55,7 +60,8 @@
           <p id="deck-desc" class="deck-desc"></p>
 
           <div class="btn-stack">
-            <button id="btn-play-bot" class="btn btn-primary">⚔️ Play Solo vs Kaijudo AI</button>
+            <button id="btn-play-bot" class="btn btn-primary">⚔️ Play Solo vs Duel Masters AI</button>
+            <button id="btn-tutorial" class="btn btn-ghost" type="button">📘 Tutorial</button>
             <button id="btn-create-room" class="btn btn-secondary">🌐 Create Online Room</button>
           </div>
         </div>
@@ -166,6 +172,19 @@
       <span id="prompt-text">Choose a target...</span>
       <div id="prompt-actions" class="prompt-actions"></div>
     </div>
+
+    <aside id="tutorial-guide" class="tutorial-guide hidden" aria-live="polite" aria-label="Asisten tutorial">
+      <div class="tutorial-guide-header">
+        <span>✦ ASISTEN SISTEM</span>
+        <button id="btn-hide-tutorial" class="tutorial-hide-btn" type="button" aria-label="Sembunyikan asisten">×</button>
+      </div>
+      <div class="tutorial-progress-track"><div id="tutorial-progress-fill"></div></div>
+      <div id="tutorial-step-count" class="tutorial-step-count">LANGKAH 1 / 6</div>
+      <h2 id="tutorial-title">Memulai duel</h2>
+      <p id="tutorial-description"></p>
+      <button id="btn-stop-tutorial" class="btn btn-ghost btn-sm" type="button">Keluar dari tutorial</button>
+    </aside>
+    <button id="btn-show-tutorial" class="tutorial-reopen hidden" type="button">📘 Buka Asisten</button>
 
     <!-- Left Card Inspector + Selected Card Actions -->
     <aside class="hud-left">
